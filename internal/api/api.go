@@ -1,0 +1,98 @@
+// Package api defines the pigeonbox HTTP API using Huma.
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
+)
+
+// Prefix is the path prefix of every API route.
+const Prefix = "/api"
+
+// ReadinessCheck reports whether a dependency is ready to serve traffic.
+type ReadinessCheck func(ctx context.Context) error
+
+// Deps are the dependencies operations need. Fields grow as features land.
+type Deps struct {
+	Version   string
+	Readiness []ReadinessCheck
+}
+
+// Config returns the Huma configuration for pigeonbox.
+func Config(version string) huma.Config {
+	c := huma.DefaultConfig("pigeonbox", version)
+	c.Info.Description = "Self-hosted email sandbox with multiple inboxes and per-user access."
+	c.OpenAPIPath = Prefix + "/openapi"
+	c.DocsPath = Prefix + "/docs"
+	c.SchemasPath = Prefix + "/schemas"
+	return c
+}
+
+// New registers all operations on mux and returns the API.
+func New(mux *http.ServeMux, d Deps) huma.API {
+	a := humago.New(mux, Config(d.Version))
+	registerHealth(a, d)
+	registerMeta(a, d)
+	return a
+}
+
+// Status is the body of probe responses.
+type Status struct {
+	Status string `json:"status" example:"ok"`
+}
+
+type statusOutput struct{ Body Status }
+
+func ok() *statusOutput { return &statusOutput{Body: Status{Status: "ok"}} }
+
+func registerHealth(a huma.API, d Deps) {
+	huma.Register(a, huma.Operation{
+		OperationID: "healthz",
+		Method:      http.MethodGet,
+		Path:        "/healthz",
+		Summary:     "Liveness probe",
+		Hidden:      true,
+	}, func(context.Context, *struct{}) (*statusOutput, error) {
+		return ok(), nil
+	})
+
+	huma.Register(a, huma.Operation{
+		OperationID: "readyz",
+		Method:      http.MethodGet,
+		Path:        "/readyz",
+		Summary:     "Readiness probe",
+		Hidden:      true,
+	}, func(ctx context.Context, _ *struct{}) (*statusOutput, error) {
+		var errs []error
+		for _, check := range d.Readiness {
+			errs = append(errs, check(ctx))
+		}
+		if err := errors.Join(errs...); err != nil {
+			return nil, huma.Error503ServiceUnavailable("not ready", err)
+		}
+		return ok(), nil
+	})
+}
+
+// Version describes the running server.
+type Version struct {
+	Version string `json:"version" example:"v0.1.0" doc:"Server version"`
+}
+
+type versionOutput struct{ Body Version }
+
+func registerMeta(a huma.API, d Deps) {
+	huma.Register(a, huma.Operation{
+		OperationID: "get-version",
+		Method:      http.MethodGet,
+		Path:        Prefix + "/v1/version",
+		Summary:     "Get server version",
+		Tags:        []string{"Meta"},
+	}, func(context.Context, *struct{}) (*versionOutput, error) {
+		return &versionOutput{Body: Version{Version: d.Version}}, nil
+	})
+}

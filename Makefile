@@ -1,0 +1,38 @@
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS := -s -w -X main.version=$(VERSION)
+
+.PHONY: all build web gen test lint vuln clean dev
+
+all: web build
+
+## build: compile the binary (embeds web/build/app if present)
+build:
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/pigeonbox ./cmd/pigeonbox
+
+## web: install deps and build the UI into web/build/app
+web:
+	cd web && bun install --frozen-lockfile && bun run build
+
+## gen: regenerate OpenAPI spec and TypeScript client
+gen:
+	cd web && bun run gen:api
+
+## test: run Go tests with the race detector
+test:
+	go test -race ./...
+
+## lint: Go and web linters
+lint:
+	golangci-lint run ./...
+	cd web && bun run lint && bun run check
+
+## vuln: scan Go dependencies for known vulnerabilities
+vuln:
+	govulncheck ./...
+
+## dev: run the server with text logs (use `cd web && bun run dev` for the UI)
+dev:
+	go run ./cmd/pigeonbox serve --log-format text --log-level debug
+
+clean:
+	rm -rf bin web/build/app
