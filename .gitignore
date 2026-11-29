@@ -1,0 +1,24 @@
+# Go
+/bin/
+/dist/
+*.test
+*.out
+coverage.*
+
+# Data
+*.db
+*.db-wal
+*.db-shm
+/data/
+
+# Web
+node_modules/
+/web/build/
+/web/.svelte-kit/
+
+# Env / editors
+.env
+.env.*
+.DS_Store
+.idea/
+.vscode/
