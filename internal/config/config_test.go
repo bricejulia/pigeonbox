@@ -14,7 +14,7 @@ func TestDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.HTTPAddr != ":8025" || c.LogLevel != "info" || c.LogFormat != "auto" {
+	if c.HTTPAddr != ":8025" || c.LogLevel != "info" || c.LogFormat != "auto" || c.DataDir != "data" {
 		t.Fatalf("unexpected defaults: %+v", c)
 	}
 }
@@ -47,6 +47,7 @@ func TestValidation(t *testing.T) {
 		{"--log-level", "loud"},
 		{"--log-format", "xml"},
 		{"--http-addr", ""},
+		{"--data-dir", ""},
 		{"extra"},
 	} {
 		if _, err := Load(args, env(nil), io.Discard); err == nil {

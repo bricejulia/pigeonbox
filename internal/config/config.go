@@ -17,6 +17,7 @@ const EnvPrefix = "PIGEONBOX_"
 // Config holds the runtime configuration for the serve command.
 type Config struct {
 	HTTPAddr  string
+	DataDir   string
 	LogLevel  string
 	LogFormat string
 }
@@ -37,6 +38,7 @@ func Load(args []string, getenv func(string) string, stderr io.Writer) (Config, 
 	}
 
 	str(&c.HTTPAddr, "http-addr", ":8025", "HTTP listen address for UI, API and metrics")
+	str(&c.DataDir, "data-dir", "data", "directory for the SQLite database")
 	str(&c.LogLevel, "log-level", "info", "log level: debug, info, warn, error")
 	str(&c.LogFormat, "log-format", "auto", "log format: auto (JSON unless TTY), json, text")
 
@@ -68,6 +70,9 @@ func (c Config) validate() error {
 	}
 	if c.HTTPAddr == "" {
 		errs = append(errs, errors.New("http-addr must not be empty"))
+	}
+	if c.DataDir == "" {
+		errs = append(errs, errors.New("data-dir must not be empty"))
 	}
 	return errors.Join(errs...)
 }

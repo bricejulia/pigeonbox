@@ -12,6 +12,7 @@ import (
 
 	"github.com/bricejulia/pigeonbox/internal/api"
 	"github.com/bricejulia/pigeonbox/internal/config"
+	"github.com/bricejulia/pigeonbox/internal/store/sqlite"
 	"github.com/bricejulia/pigeonbox/internal/ui"
 	"github.com/bricejulia/pigeonbox/web"
 )
@@ -19,22 +20,36 @@ import (
 const shutdownTimeout = 15 * time.Second
 
 // Handler builds the root HTTP handler: API routes plus the embedded UI.
-func Handler(version string) http.Handler {
+func Handler(d api.Deps) http.Handler {
 	mux := http.NewServeMux()
-	api.New(mux, api.Deps{Version: version})
+	api.New(mux, d)
 	mux.Handle("/", ui.Handler(web.Assets()))
 	return mux
 }
 
 // Run serves until ctx is cancelled, then shuts down gracefully.
 func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logger) error {
+	db, err := sqlite.Open(ctx, cfg.DataDir)
+	if err != nil {
+		return fmt.Errorf("open database: %w", err)
+	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			log.Error("close database", "err", err)
+		}
+	}()
+	log.Info("database ready", "dir", cfg.DataDir)
+
 	ln, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listen http: %w", err)
 	}
 
 	srv := &http.Server{
-		Handler:           Handler(version),
+		Handler: Handler(api.Deps{
+			Version:   version,
+			Readiness: []api.ReadinessCheck{db.Ping},
+		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
