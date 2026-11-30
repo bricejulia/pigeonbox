@@ -21,6 +21,7 @@ type env struct {
 	deps    Deps
 	handler http.Handler
 	inbox   *store.Inbox
+	db      *sqlite.DB
 }
 
 func newEnv(t *testing.T) *env {
@@ -34,6 +35,7 @@ func newEnv(t *testing.T) *env {
 		Inboxes:  sqlite.NewInboxStore(db),
 		Messages: sqlite.NewMessageStore(db),
 		Blobs:    sqlite.NewBlobStore(db),
+		Grants:   sqlite.NewGrantStore(db),
 		Events:   events.New(),
 		Auth:     &auth.Authenticator{Mode: auth.ModeNone},
 	}
@@ -43,7 +45,7 @@ func newEnv(t *testing.T) *env {
 	}
 	mux := http.NewServeMux()
 	New(mux, d)
-	return &env{t: t, deps: d, handler: mux, inbox: in}
+	return &env{t: t, deps: d, handler: mux, inbox: in, db: db}
 }
 
 // insert stores a message received at base+offset with an empty blob.

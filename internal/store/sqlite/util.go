@@ -57,6 +57,9 @@ func mapErr(err error) error {
 		switch se.Code() {
 		case sqlite3.SQLITE_CONSTRAINT_UNIQUE, sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY:
 			return errors.Join(store.ErrConflict, err)
+		case sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY:
+			// A referenced row (inbox, user) does not exist.
+			return errors.Join(store.ErrNotFound, err)
 		}
 	}
 	return err

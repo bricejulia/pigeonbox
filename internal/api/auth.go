@@ -12,19 +12,8 @@ import (
 	"github.com/bricejulia/pigeonbox/internal/auth"
 )
 
-// publicKey in Operation.Metadata marks an operation callable anonymously.
-const publicKey = "public"
-
 // sessionScheme is the OpenAPI security scheme of cookie sessions.
 const sessionScheme = "session"
-
-func public(op huma.Operation) huma.Operation {
-	if op.Metadata == nil {
-		op.Metadata = map[string]any{}
-	}
-	op.Metadata[publicKey] = true
-	return op
-}
 
 // authenticate resolves the caller of every operation and rejects anonymous
 // calls to non-public operations with 401.
@@ -42,7 +31,7 @@ func authenticate(a huma.API, d Deps) func(huma.Context, func(huma.Context)) {
 		}
 		if p != nil {
 			ctx = huma.WithContext(ctx, auth.WithPrincipal(ctx.Context(), p))
-		} else if pub, _ := ctx.Operation().Metadata[publicKey].(bool); !pub {
+		} else if perm, _ := permissionOf(ctx.Operation()); perm != PermPublic {
 			_ = huma.WriteErr(a, ctx, http.StatusUnauthorized, "login required")
 			return
 		}
@@ -66,7 +55,7 @@ func documentSecurity(a huma.API) {
 			if op == nil {
 				continue
 			}
-			if pub, _ := op.Metadata[publicKey].(bool); !pub {
+			if perm, _ := permissionOf(op); perm != PermPublic {
 				op.Security = []map[string][]string{{sessionScheme: {}}}
 			}
 		}
@@ -108,7 +97,7 @@ func registerAuth(a huma.API, d Deps) {
 		}}, nil
 	})
 
-	huma.Register(a, public(huma.Operation{
+	huma.Register(a, huma.Operation{
 		OperationID:   "logout",
 		Method:        http.MethodPost,
 		Path:          Prefix + "/v1/auth/logout",
@@ -116,7 +105,7 @@ func registerAuth(a huma.API, d Deps) {
 		Description:   "Ends the current session and clears the cookie. Idempotent.",
 		Tags:          []string{"Auth"},
 		DefaultStatus: http.StatusNoContent,
-	}), func(ctx context.Context, in *struct {
+	}, func(ctx context.Context, in *struct {
 		Session string `cookie:"pigeonbox_session"`
 	},
 	) (*logoutOutput, error) {
@@ -157,7 +146,7 @@ func loginFailed(code string, cookies ...http.Cookie) *redirectOutput {
 }
 
 func registerLogin(a huma.API, d Deps) {
-	huma.Register(a, public(huma.Operation{
+	huma.Register(a, huma.Operation{
 		OperationID: "login",
 		Method:      http.MethodGet,
 		Path:        Prefix + "/v1/auth/login",
@@ -165,7 +154,7 @@ func registerLogin(a huma.API, d Deps) {
 		Description: "Redirects to the identity provider (Authorization Code + PKCE). Open in the browser, not with fetch.",
 		Tags:        []string{"Auth"},
 		Responses:   map[string]*huma.Response{"302": {Description: "Redirect to the identity provider"}},
-	}), func(ctx context.Context, in *loginInput) (*redirectOutput, error) {
+	}, func(ctx context.Context, in *loginInput) (*redirectOutput, error) {
 		if d.OIDC == nil {
 			return redirect(auth.SafeReturnTo(in.ReturnTo)), nil
 		}
@@ -177,7 +166,7 @@ func registerLogin(a huma.API, d Deps) {
 		return redirect(url, cookie), nil
 	})
 
-	huma.Register(a, public(huma.Operation{
+	huma.Register(a, huma.Operation{
 		OperationID: "login-callback",
 		Method:      http.MethodGet,
 		Path:        Prefix + "/v1/auth/callback",
@@ -186,7 +175,7 @@ func registerLogin(a huma.API, d Deps) {
 			"refusals redirect to `/?login_error=<code>`.",
 		Tags:      []string{"Auth"},
 		Responses: map[string]*huma.Response{"302": {Description: "Back to the app"}},
-	}), func(ctx context.Context, in *callbackInput) (*redirectOutput, error) {
+	}, func(ctx context.Context, in *callbackInput) (*redirectOutput, error) {
 		if d.OIDC == nil || d.Auth == nil {
 			return redirect("/"), nil
 		}

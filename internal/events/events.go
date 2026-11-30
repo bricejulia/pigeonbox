@@ -20,6 +20,9 @@ const (
 	MessageDeleted Kind = "message.deleted"
 	MessageRead    Kind = "message.read"
 	InboxCleared   Kind = "inbox.cleared"
+	// AccessChanged means UserID's grants or global role changed: their
+	// streams close so clients reconnect with fresh access.
+	AccessChanged Kind = "access.changed"
 )
 
 // Event is a change to an inbox's messages.
@@ -31,6 +34,8 @@ type Event struct {
 	Message *store.Message
 	// IsRead is the new state for MessageRead.
 	IsRead bool
+	// UserID is set for AccessChanged.
+	UserID string
 }
 
 // SubscriberBuffer is how many events a subscriber may lag behind before it
