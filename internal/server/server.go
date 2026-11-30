@@ -13,9 +13,11 @@ import (
 
 	"github.com/bricejulia/pigeonbox/internal/api"
 	"github.com/bricejulia/pigeonbox/internal/config"
+	"github.com/bricejulia/pigeonbox/internal/events"
 	"github.com/bricejulia/pigeonbox/internal/inbox"
 	"github.com/bricejulia/pigeonbox/internal/secret"
 	"github.com/bricejulia/pigeonbox/internal/smtp"
+	"github.com/bricejulia/pigeonbox/internal/store"
 	"github.com/bricejulia/pigeonbox/internal/store/sqlite"
 	"github.com/bricejulia/pigeonbox/internal/ui"
 	"github.com/bricejulia/pigeonbox/web"
@@ -95,6 +97,8 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 		return fmt.Errorf("listen smtp: %w", err)
 	}
 
+	bus := events.New()
+
 	httpSrv := &http.Server{
 		Handler: Handler(api.Deps{
 			Version:   version,
@@ -103,6 +107,7 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 			Messages:  app.Messages,
 			Blobs:     app.Blobs,
 			Log:       log,
+			Events:    bus,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
@@ -114,7 +119,12 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 		Blobs:    app.Blobs,
 		Creds:    app.Inbox,
 		Log:      log,
+		OnMessage: func(m *store.Message) {
+			bus.Publish(events.Event{Kind: events.MessageCreated, InboxID: m.InboxID, MessageID: m.ID, Message: m})
+		},
 	}
+	// Open SSE streams would otherwise hold Shutdown until its timeout.
+	httpSrv.RegisterOnShutdown(bus.Close)
 	if name := cfg.SMTPDefaultInbox; name != "" {
 		in, created, err := app.Inbox.Ensure(ctx, name)
 		if err != nil {

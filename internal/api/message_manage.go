@@ -5,6 +5,8 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/bricejulia/pigeonbox/internal/events"
 )
 
 type setReadInput struct {
@@ -36,9 +38,14 @@ func registerMessageManagement(a huma.API, d Deps) {
 		Tags:          []string{"Messages"},
 		DefaultStatus: http.StatusNoContent,
 	}, func(ctx context.Context, in *setReadInput) (*struct{}, error) {
+		m, err := d.Messages.Get(ctx, in.ID)
+		if err != nil {
+			return nil, storeErr(err, "message")
+		}
 		if err := d.Messages.SetRead(ctx, in.ID, in.Body.IsRead); err != nil {
 			return nil, storeErr(err, "message")
 		}
+		d.Events.Publish(events.Event{Kind: events.MessageRead, InboxID: m.InboxID, MessageID: m.ID, IsRead: in.Body.IsRead})
 		return nil, nil
 	})
 
@@ -50,6 +57,10 @@ func registerMessageManagement(a huma.API, d Deps) {
 		Tags:          []string{"Messages"},
 		DefaultStatus: http.StatusNoContent,
 	}, func(ctx context.Context, in *messageInput) (*struct{}, error) {
+		m, err := d.Messages.Get(ctx, in.ID)
+		if err != nil {
+			return nil, storeErr(err, "message")
+		}
 		keys, err := d.Messages.Delete(ctx, in.ID)
 		if err != nil {
 			return nil, storeErr(err, "message")
@@ -58,6 +69,7 @@ func registerMessageManagement(a huma.API, d Deps) {
 			return nil, huma.Error404NotFound("message not found")
 		}
 		deleteBlobs(ctx, d, keys)
+		d.Events.Publish(events.Event{Kind: events.MessageDeleted, InboxID: m.InboxID, MessageID: m.ID})
 		return nil, nil
 	})
 
@@ -77,6 +89,7 @@ func registerMessageManagement(a huma.API, d Deps) {
 			return nil, storeErr(err, "message")
 		}
 		deleteBlobs(ctx, d, keys)
+		d.Events.Publish(events.Event{Kind: events.InboxCleared, InboxID: in.InboxID})
 		return nil, nil
 	})
 }

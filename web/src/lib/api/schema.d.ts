@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+	'/api/v1/events': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Stream message events (Server-Sent Events)
+		 * @description Sends `ready` on connect, then message events. A comment line is sent every 25s as heartbeat. Events are not replayed after a reconnect: refetch on `ready`. The server closes the stream if the client falls behind.
+		 */
+		get: operations['stream-events'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/inboxes': {
 		parameters: {
 			query?: never;
@@ -247,6 +267,9 @@ export interface components {
 			name: string;
 			value: string;
 		};
+		InboxClearedEvent: {
+			inboxId: string;
+		};
 		InboxList: {
 			/**
 			 * Format: uri
@@ -263,6 +286,13 @@ export interface components {
 			name: string;
 			/** Format: int64 */
 			unreadCount: number;
+		};
+		MessageCreatedEvent: {
+			message: components['schemas']['MessageSummary'];
+		};
+		MessageDeletedEvent: {
+			id: string;
+			inboxId: string;
 		};
 		MessageDetail: {
 			/**
@@ -320,6 +350,11 @@ export interface components {
 			/** @description Pass as cursor to get the next page; absent on the last page */
 			nextCursor?: string;
 		};
+		MessageReadEvent: {
+			id: string;
+			inboxId: string;
+			isRead: boolean;
+		};
 		MessageSummary: {
 			/** @description Envelope recipients absent from To and Cc */
 			bcc: components['schemas']['Address'][] | null;
@@ -355,6 +390,10 @@ export interface components {
 			readonly $schema?: string;
 			isRead: boolean;
 		};
+		StreamReady: {
+			/** Format: date-time */
+			serverTime: string;
+		};
 		Version: {
 			/**
 			 * Format: uri
@@ -377,6 +416,99 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+	'stream-events': {
+		parameters: {
+			query?: {
+				/** @description Only stream events of this inbox */
+				inbox?: string;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'text/event-stream': (
+						| {
+								data: components['schemas']['InboxClearedEvent'];
+								/**
+								 * @description The event name.
+								 * @constant
+								 */
+								event: 'inbox.cleared';
+								/** @description The event ID. */
+								id?: number | string;
+								/** @description The retry time in milliseconds. */
+								retry?: number;
+						  }
+						| {
+								data: components['schemas']['MessageCreatedEvent'];
+								/**
+								 * @description The event name.
+								 * @constant
+								 */
+								event: 'message.created';
+								/** @description The event ID. */
+								id?: number | string;
+								/** @description The retry time in milliseconds. */
+								retry?: number;
+						  }
+						| {
+								data: components['schemas']['MessageDeletedEvent'];
+								/**
+								 * @description The event name.
+								 * @constant
+								 */
+								event: 'message.deleted';
+								/** @description The event ID. */
+								id?: number | string;
+								/** @description The retry time in milliseconds. */
+								retry?: number;
+						  }
+						| {
+								data: components['schemas']['MessageReadEvent'];
+								/**
+								 * @description The event name.
+								 * @constant
+								 */
+								event: 'message.read';
+								/** @description The event ID. */
+								id?: number | string;
+								/** @description The retry time in milliseconds. */
+								retry?: number;
+						  }
+						| {
+								data: components['schemas']['StreamReady'];
+								/**
+								 * @description The event name.
+								 * @constant
+								 */
+								event: 'ready';
+								/** @description The event ID. */
+								id?: number | string;
+								/** @description The retry time in milliseconds. */
+								retry?: number;
+						  }
+					)[];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	'list-inboxes': {
 		parameters: {
 			query?: never;

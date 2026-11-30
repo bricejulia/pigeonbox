@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
+	"github.com/bricejulia/pigeonbox/internal/events"
 	"github.com/bricejulia/pigeonbox/internal/store"
 )
 
@@ -27,6 +28,8 @@ type Deps struct {
 	Messages  store.MessageStore
 	Blobs     store.BlobStore
 	Log       *slog.Logger
+	// Events receives message changes made through the API; nil drops them.
+	Events *events.Bus
 }
 
 func (d Deps) logger() *slog.Logger {
@@ -57,6 +60,7 @@ func New(mux *http.ServeMux, d Deps) huma.API {
 	registerMessageDownloads(a, d)
 	registerMessageManagement(a, d)
 	registerInboxes(a, d)
+	registerEvents(a, d)
 	return a
 }
 

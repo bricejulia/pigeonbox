@@ -122,6 +122,16 @@
 				"required": ["name", "value"],
 				"type": "object"
 			},
+			"InboxClearedEvent": {
+				"additionalProperties": false,
+				"properties": {
+					"inboxId": {
+						"type": "string"
+					}
+				},
+				"required": ["inboxId"],
+				"type": "object"
+			},
 			"InboxList": {
 				"additionalProperties": false,
 				"properties": {
@@ -161,6 +171,29 @@
 					}
 				},
 				"required": ["id", "name", "unreadCount", "createdAt"],
+				"type": "object"
+			},
+			"MessageCreatedEvent": {
+				"additionalProperties": false,
+				"properties": {
+					"message": {
+						"$ref": "#/components/schemas/MessageSummary"
+					}
+				},
+				"required": ["message"],
+				"type": "object"
+			},
+			"MessageDeletedEvent": {
+				"additionalProperties": false,
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"inboxId": {
+						"type": "string"
+					}
+				},
+				"required": ["id", "inboxId"],
 				"type": "object"
 			},
 			"MessageDetail": {
@@ -317,6 +350,22 @@
 				"required": ["messages"],
 				"type": "object"
 			},
+			"MessageReadEvent": {
+				"additionalProperties": false,
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"inboxId": {
+						"type": "string"
+					},
+					"isRead": {
+						"type": "boolean"
+					}
+				},
+				"required": ["id", "inboxId", "isRead"],
+				"type": "object"
+			},
 			"MessageSummary": {
 				"additionalProperties": false,
 				"properties": {
@@ -409,6 +458,17 @@
 				"required": ["isRead"],
 				"type": "object"
 			},
+			"StreamReady": {
+				"additionalProperties": false,
+				"properties": {
+					"serverTime": {
+						"format": "date-time",
+						"type": "string"
+					}
+				},
+				"required": ["serverTime"],
+				"type": "object"
+			},
 			"Version": {
 				"additionalProperties": false,
 				"properties": {
@@ -437,6 +497,204 @@
 	},
 	"openapi": "3.1.0",
 	"paths": {
+		"/api/v1/events": {
+			"get": {
+				"description": "Sends `ready` on connect, then message events. A comment line is sent every 25s as heartbeat. Events are not replayed after a reconnect: refetch on `ready`. The server closes the stream if the client falls behind.",
+				"operationId": "stream-events",
+				"parameters": [
+					{
+						"description": "Only stream events of this inbox",
+						"explode": false,
+						"in": "query",
+						"name": "inbox",
+						"schema": {
+							"description": "Only stream events of this inbox",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"text/event-stream": {
+								"schema": {
+									"description": "Each oneOf object in the array represents one possible Server Sent Events (SSE) message, serialized as UTF-8 text according to the SSE specification.",
+									"items": {
+										"oneOf": [
+											{
+												"properties": {
+													"data": {
+														"$ref": "#/components/schemas/InboxClearedEvent"
+													},
+													"event": {
+														"const": "inbox.cleared",
+														"description": "The event name.",
+														"type": "string"
+													},
+													"id": {
+														"description": "The event ID.",
+														"oneOf": [
+															{
+																"type": "integer"
+															},
+															{
+																"type": "string"
+															}
+														]
+													},
+													"retry": {
+														"description": "The retry time in milliseconds.",
+														"type": "integer"
+													}
+												},
+												"required": ["data", "event"],
+												"title": "Event inbox.cleared",
+												"type": "object"
+											},
+											{
+												"properties": {
+													"data": {
+														"$ref": "#/components/schemas/MessageCreatedEvent"
+													},
+													"event": {
+														"const": "message.created",
+														"description": "The event name.",
+														"type": "string"
+													},
+													"id": {
+														"description": "The event ID.",
+														"oneOf": [
+															{
+																"type": "integer"
+															},
+															{
+																"type": "string"
+															}
+														]
+													},
+													"retry": {
+														"description": "The retry time in milliseconds.",
+														"type": "integer"
+													}
+												},
+												"required": ["data", "event"],
+												"title": "Event message.created",
+												"type": "object"
+											},
+											{
+												"properties": {
+													"data": {
+														"$ref": "#/components/schemas/MessageDeletedEvent"
+													},
+													"event": {
+														"const": "message.deleted",
+														"description": "The event name.",
+														"type": "string"
+													},
+													"id": {
+														"description": "The event ID.",
+														"oneOf": [
+															{
+																"type": "integer"
+															},
+															{
+																"type": "string"
+															}
+														]
+													},
+													"retry": {
+														"description": "The retry time in milliseconds.",
+														"type": "integer"
+													}
+												},
+												"required": ["data", "event"],
+												"title": "Event message.deleted",
+												"type": "object"
+											},
+											{
+												"properties": {
+													"data": {
+														"$ref": "#/components/schemas/MessageReadEvent"
+													},
+													"event": {
+														"const": "message.read",
+														"description": "The event name.",
+														"type": "string"
+													},
+													"id": {
+														"description": "The event ID.",
+														"oneOf": [
+															{
+																"type": "integer"
+															},
+															{
+																"type": "string"
+															}
+														]
+													},
+													"retry": {
+														"description": "The retry time in milliseconds.",
+														"type": "integer"
+													}
+												},
+												"required": ["data", "event"],
+												"title": "Event message.read",
+												"type": "object"
+											},
+											{
+												"properties": {
+													"data": {
+														"$ref": "#/components/schemas/StreamReady"
+													},
+													"event": {
+														"const": "ready",
+														"description": "The event name.",
+														"type": "string"
+													},
+													"id": {
+														"description": "The event ID.",
+														"oneOf": [
+															{
+																"type": "integer"
+															},
+															{
+																"type": "string"
+															}
+														]
+													},
+													"retry": {
+														"description": "The retry time in milliseconds.",
+														"type": "integer"
+													}
+												},
+												"required": ["data", "event"],
+												"title": "Event ready",
+												"type": "object"
+											}
+										]
+									},
+									"title": "Server Sent Events",
+									"type": "array"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"summary": "Stream message events (Server-Sent Events)",
+				"tags": ["Events"]
+			}
+		},
 		"/api/v1/inboxes": {
 			"get": {
 				"operationId": "list-inboxes",
