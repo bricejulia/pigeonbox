@@ -39,6 +39,9 @@ type Deps struct {
 	Log      *slog.Logger
 	// OnMessage, if set, is called after a message is stored.
 	OnMessage func(*store.Message)
+	// DefaultInbox, if set, receives mail from clients that do not
+	// authenticate. Failed AUTH attempts are still rejected.
+	DefaultInbox *store.Inbox
 }
 
 // Server wraps a go-smtp server.
@@ -144,7 +147,10 @@ var errAuthRequired = &gosmtp.SMTPError{Code: 530, EnhancedCode: gosmtp.Enhanced
 
 func (s *session) Mail(from string, _ *gosmtp.MailOptions) error {
 	if s.inbox == nil {
-		return errAuthRequired
+		if s.d.DefaultInbox == nil {
+			return errAuthRequired
+		}
+		s.inbox = s.d.DefaultInbox
 	}
 	s.from = from
 	return nil

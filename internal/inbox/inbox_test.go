@@ -50,6 +50,26 @@ func TestCreate(t *testing.T) {
 	}
 }
 
+func TestEnsure(t *testing.T) {
+	db, err := sqlite.Open(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	box, _ := secret.New(bytes.Repeat([]byte{3}, secret.KeySize))
+	s := &Service{Inboxes: sqlite.NewInboxStore(db), Box: box}
+	ctx := context.Background()
+
+	a, created, err := s.Ensure(ctx, "Local dev")
+	if err != nil || !created {
+		t.Fatalf("first ensure: created=%v err=%v", created, err)
+	}
+	b, created, err := s.Ensure(ctx, "local DEV")
+	if err != nil || created || b.ID != a.ID {
+		t.Fatalf("second ensure should reuse: created=%v id=%s err=%v", created, b.ID, err)
+	}
+}
+
 func TestRandomStringAlphabet(t *testing.T) {
 	s := randomString(500)
 	for _, c := range s {

@@ -104,17 +104,27 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
-	smtpSrv := smtp.New(smtp.Config{
-		Addr:            cfg.SMTPAddr,
-		Domain:          "pigeonbox",
-		MaxMessageBytes: 25 << 20,
-	}, smtp.Deps{
+	smtpDeps := smtp.Deps{
 		Inboxes:  app.Inboxes,
 		Messages: app.Messages,
 		Blobs:    app.Blobs,
 		Creds:    app.Inbox,
 		Log:      log,
-	})
+	}
+	if name := cfg.SMTPDefaultInbox; name != "" {
+		in, created, err := app.Inbox.Ensure(ctx, name)
+		if err != nil {
+			_, _ = httpLn.Close(), smtpLn.Close()
+			return fmt.Errorf("default inbox: %w", err)
+		}
+		smtpDeps.DefaultInbox = in
+		log.Info("smtp accepts unauthenticated mail into default inbox", "inbox", in.Name, "id", in.ID, "created", created)
+	}
+	smtpSrv := smtp.New(smtp.Config{
+		Addr:            cfg.SMTPAddr,
+		Domain:          "pigeonbox",
+		MaxMessageBytes: 25 << 20,
+	}, smtpDeps)
 
 	errc := make(chan error, 2)
 	go func() {
