@@ -133,7 +133,8 @@ func RunNotify(ctx context.Context, cfg config.Config, version string, log *slog
 
 	bus := events.New()
 	secure := strings.HasPrefix(cfg.BaseURL, "https://")
-	authn := &auth.Authenticator{Mode: auth.Mode(cfg.Auth), Sessions: app.Sessions, SecureCookies: secure}
+	tokens := &auth.Tokens{Store: sqlite.NewTokenStore(app.DB), Users: app.Users.Users}
+	authn := &auth.Authenticator{Mode: auth.Mode(cfg.Auth), Sessions: app.Sessions, Tokens: tokens, SecureCookies: secure}
 	var oidcFlow *auth.OIDC
 	if authn.Mode == auth.ModeNone {
 		log.Warn("AUTHENTICATION DISABLED (auth=none): every visitor is admin. Use only for local development.")
@@ -179,6 +180,7 @@ func RunNotify(ctx context.Context, cfg config.Config, version string, log *slog
 			InboxService: app.Inbox,
 			SMTP:         smtpInfo,
 			Limits:       app.Limits,
+			Tokens:       tokens,
 			Log:          log,
 			Events:       bus,
 			Auth:         authn,

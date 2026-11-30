@@ -17,6 +17,8 @@ type Service struct {
 	Users store.UserStore
 	// Sessions, when set, are ended on deactivation.
 	Sessions store.SessionStore
+	// Tokens, when set, are revoked on deactivation.
+	Tokens store.TokenStore
 }
 
 // NormalizeEmail validates a bare address ("a@b.test", no display name) and
@@ -131,6 +133,11 @@ func (s *Service) Update(ctx context.Context, id string, p Patch) (*store.User, 
 	}
 	if !u.Active && s.Sessions != nil {
 		if err := s.Sessions.DeleteForUser(ctx, u.ID); err != nil {
+			return nil, err
+		}
+	}
+	if !u.Active && s.Tokens != nil {
+		if err := s.Tokens.DeleteForUser(ctx, u.ID); err != nil {
 			return nil, err
 		}
 	}

@@ -87,6 +87,9 @@ func registerUsers(a huma.API, d Deps) {
 	if d.Auth != nil && d.Auth.Sessions != nil {
 		svc.Sessions = d.Auth.Sessions.Store
 	}
+	if d.Tokens != nil {
+		svc.Tokens = d.Tokens.Store
+	}
 
 	huma.Register(a, huma.Operation{
 		OperationID: "list-users",

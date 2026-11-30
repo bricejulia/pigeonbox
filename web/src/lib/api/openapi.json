@@ -1,6 +1,61 @@
 {
 	"components": {
 		"schemas": {
+			"APIToken": {
+				"additionalProperties": false,
+				"properties": {
+					"createdAt": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"expiresAt": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"inboxIds": {
+						"description": "Empty: every inbox the owner can access",
+						"items": {
+							"type": "string"
+						},
+						"type": ["array", "null"]
+					},
+					"lastUsedAt": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"readOnly": {
+						"type": "boolean"
+					}
+				},
+				"required": ["id", "name", "readOnly", "inboxIds", "createdAt"],
+				"type": "object"
+			},
+			"APITokenList": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/APITokenList.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"tokens": {
+						"items": {
+							"$ref": "#/components/schemas/APIToken"
+						},
+						"type": ["array", "null"]
+					}
+				},
+				"required": ["tokens"],
+				"type": "object"
+			},
 			"AddMemberInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -85,6 +140,44 @@
 				"required": ["name"],
 				"type": "object"
 			},
+			"CreateTokenInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/CreateTokenInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"expiresInDays": {
+						"description": "0 or absent: never expires",
+						"format": "int64",
+						"maximum": 3650,
+						"minimum": 0,
+						"type": "integer"
+					},
+					"inboxIds": {
+						"description": "Restrict to these inboxes (you need access to each)",
+						"items": {
+							"type": "string"
+						},
+						"maxItems": 100,
+						"type": ["array", "null"]
+					},
+					"name": {
+						"maxLength": 100,
+						"minLength": 1,
+						"type": "string"
+					},
+					"readOnly": {
+						"description": "Only GET requests",
+						"type": "boolean"
+					}
+				},
+				"required": ["name"],
+				"type": "object"
+			},
 			"CreateUserInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -117,6 +210,52 @@
 					}
 				},
 				"required": ["email"],
+				"type": "object"
+			},
+			"CreatedAPIToken": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/CreatedAPIToken.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"createdAt": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"expiresAt": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"inboxIds": {
+						"description": "Empty: every inbox the owner can access",
+						"items": {
+							"type": "string"
+						},
+						"type": ["array", "null"]
+					},
+					"lastUsedAt": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"readOnly": {
+						"type": "boolean"
+					},
+					"token": {
+						"description": "Send as Authorization: Bearer \u003ctoken\u003e. Shown only once.",
+						"type": "string"
+					}
+				},
+				"required": ["token", "id", "name", "readOnly", "inboxIds", "createdAt"],
 				"type": "object"
 			},
 			"ErrorDetail": {
@@ -2655,6 +2794,128 @@
 				],
 				"summary": "Change the default limits of inboxes",
 				"tags": ["Settings"]
+			}
+		},
+		"/api/v1/tokens": {
+			"get": {
+				"operationId": "list-tokens",
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/APITokenList"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "List your API tokens",
+				"tags": ["API tokens"]
+			},
+			"post": {
+				"description": "The token acts as you, optionally narrowed. Its secret is returned once; only a hash is stored.",
+				"operationId": "create-token",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateTokenInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CreatedAPIToken"
+								}
+							}
+						},
+						"description": "Created",
+						"headers": {
+							"Cache-Control": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "Create an API token",
+				"tags": ["API tokens"]
+			}
+		},
+		"/api/v1/tokens/{id}": {
+			"delete": {
+				"description": "Takes effect immediately.",
+				"operationId": "revoke-token",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "No Content"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "Revoke one of your API tokens",
+				"tags": ["API tokens"]
 			}
 		},
 		"/api/v1/users": {

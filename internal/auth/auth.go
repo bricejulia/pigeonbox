@@ -41,6 +41,8 @@ var ErrNoSession = errors.New("no valid session")
 // Principal is the authenticated caller.
 type Principal struct {
 	User *store.User
+	// Token is set when the caller authenticated with an API token.
+	Token *store.APIToken
 	// Dev is true in ModeNone.
 	Dev bool
 }
@@ -158,6 +160,8 @@ func (s *Sessions) Purge(ctx context.Context) (int64, error) {
 type Authenticator struct {
 	Mode     Mode
 	Sessions *Sessions
+	// Tokens resolves Authorization: Bearer pbx_… (nil disables tokens).
+	Tokens *Tokens
 	// SecureCookies sets the Secure attribute (HTTPS deployments).
 	SecureCookies bool
 }
@@ -166,6 +170,19 @@ type Authenticator struct {
 func (a *Authenticator) Authenticate(r *http.Request) (*Principal, error) {
 	if a.Mode == ModeNone {
 		return DevPrincipal(), nil
+	}
+	if secret, ok := bearer(r.Header.Get("Authorization")); ok {
+		if a.Tokens == nil {
+			return nil, nil //nolint:nilnil // anonymous is not an error
+		}
+		u, tok, err := a.Tokens.Resolve(r.Context(), secret)
+		if errors.Is(err, ErrInvalidToken) {
+			return nil, nil //nolint:nilnil // anonymous is not an error
+		}
+		if err != nil {
+			return nil, err
+		}
+		return &Principal{User: u, Token: tok}, nil
 	}
 	c, err := r.Cookie(CookieName)
 	if err != nil {
