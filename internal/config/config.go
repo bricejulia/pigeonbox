@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"os"
 	"slices"
@@ -21,7 +22,10 @@ const EnvPrefix = "PIGEONBOX_"
 type Config struct {
 	HTTPAddr string
 	SMTPAddr string
-	DataDir  string
+	// SMTPPublicAddr is the host:port apps use to reach SMTP, shown in inbox
+	// settings. Empty derives it from base-url and smtp-addr.
+	SMTPPublicAddr string
+	DataDir        string
 	// SMTPDefaultInbox names an inbox that receives unauthenticated mail.
 	// Empty means SMTP AUTH is required.
 	SMTPDefaultInbox string
@@ -75,6 +79,7 @@ func Load(name string, args []string, getenv func(string) string, stderr io.Writ
 
 	str(&c.HTTPAddr, "http-addr", ":8025", "HTTP listen address for UI, API and metrics")
 	str(&c.SMTPAddr, "smtp-addr", ":1025", "SMTP listen address")
+	str(&c.SMTPPublicAddr, "smtp-public-addr", "", "host:port apps use to reach SMTP, shown in inbox settings (default: base-url host + smtp-addr port)")
 	str(&c.SMTPDefaultInbox, "smtp-default-inbox", "", "inbox name for mail sent without SMTP AUTH (created if missing); empty requires AUTH")
 	boolean := func(p *bool, name string, def bool, usage string) {
 		if v := getenv(envName(name)); v != "" {
@@ -236,4 +241,21 @@ func (c Config) ValidateServe() error {
 		errs = append(errs, errors.New("oidc-scopes must include openid"))
 	}
 	return errors.Join(errs...)
+}
+
+// SMTPPublic returns the SMTP host and port apps should use.
+func (c Config) SMTPPublic() (host string, port int) {
+	host, portStr, err := net.SplitHostPort(c.SMTPPublicAddr)
+	if err != nil || c.SMTPPublicAddr == "" {
+		host = "localhost"
+		if u, err := url.Parse(c.BaseURL); err == nil && u.Hostname() != "" {
+			host = u.Hostname()
+		}
+		_, portStr, _ = net.SplitHostPort(c.SMTPAddr)
+	}
+	port, err = strconv.Atoi(portStr)
+	if err != nil {
+		port = 1025
+	}
+	return host, port
 }

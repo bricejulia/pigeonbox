@@ -33,7 +33,9 @@ type Deps struct {
 	Users     store.UserStore
 	// InboxService creates inboxes with SMTP credentials.
 	InboxService *inbox.Service
-	Log          *slog.Logger
+	// SMTP is shown in inbox SMTP settings.
+	SMTP SMTPInfo
+	Log  *slog.Logger
 	// Auth resolves callers. Nil means every non-public operation is refused.
 	Auth *auth.Authenticator
 	// OIDC runs the login flow; nil when auth is disabled.
@@ -72,6 +74,7 @@ func New(mux *http.ServeMux, d Deps) huma.API {
 	registerMessageManagement(a, d)
 	registerInboxes(a, d)
 	registerInboxCRUD(a, d)
+	registerSMTPSettings(a, d)
 	registerEvents(a, d)
 	registerAuth(a, d)
 	registerLogin(a, d)

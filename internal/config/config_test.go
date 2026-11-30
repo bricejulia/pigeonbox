@@ -136,3 +136,23 @@ func TestValidateServe(t *testing.T) {
 		t.Fatal("base-url without scheme accepted")
 	}
 }
+
+func TestSMTPPublic(t *testing.T) {
+	for _, tc := range []struct {
+		env  map[string]string
+		host string
+		port int
+	}{
+		{nil, "localhost", 1025},
+		{map[string]string{"PIGEONBOX_BASE_URL": "https://mail.example.test", "PIGEONBOX_SMTP_ADDR": "0.0.0.0:2525"}, "mail.example.test", 2525},
+		{map[string]string{"PIGEONBOX_SMTP_PUBLIC_ADDR": "smtp.example.test:587"}, "smtp.example.test", 587},
+	} {
+		c, _, err := Load("serve", nil, func(k string) string { return tc.env[k] }, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h, p := c.SMTPPublic(); h != tc.host || p != tc.port {
+			t.Errorf("%v → %s:%d", tc.env, h, p)
+		}
+	}
+}
