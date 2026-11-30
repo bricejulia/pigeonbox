@@ -33,6 +33,7 @@ type DB struct {
 	Write *sql.DB
 	// Read is read-only (PRAGMA query_only) and safe for concurrent queries.
 	Read *sql.DB
+	path string
 }
 
 var basePragmas = []string{
@@ -75,7 +76,7 @@ func OpenFile(ctx context.Context, path string) (*DB, error) {
 	}
 	read.SetMaxOpenConns(max(4, runtime.NumCPU()))
 
-	db := &DB{Write: write, Read: read}
+	db := &DB{Write: write, Read: read, path: path}
 	if err := db.Ping(ctx); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -103,4 +104,17 @@ func dsn(path string, extra ...string) string {
 		s += "&" + e
 	}
 	return s
+}
+
+// Size returns the bytes used on disk by the database file and its WAL.
+func (db *DB) Size(ctx context.Context) (int64, error) {
+	var n int64
+	if err := db.Read.QueryRowContext(ctx,
+		`SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()`).Scan(&n); err != nil {
+		return 0, err
+	}
+	if fi, err := os.Stat(db.path + "-wal"); err == nil {
+		n += fi.Size()
+	}
+	return n, nil
 }

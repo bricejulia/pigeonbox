@@ -18,6 +18,7 @@ import (
 	"github.com/bricejulia/pigeonbox/internal/events"
 	"github.com/bricejulia/pigeonbox/internal/inbox"
 	"github.com/bricejulia/pigeonbox/internal/limits"
+	"github.com/bricejulia/pigeonbox/internal/metrics"
 	"github.com/bricejulia/pigeonbox/internal/retention"
 	"github.com/bricejulia/pigeonbox/internal/secret"
 	"github.com/bricejulia/pigeonbox/internal/smtp"
@@ -83,11 +84,15 @@ func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error
 // Close releases storage.
 func (a *App) Close() error { return a.DB.Close() }
 
-// Handler builds the root HTTP handler: API routes plus the embedded UI.
-// Cross-origin unsafe requests (CSRF) are rejected before reaching them.
-func Handler(d api.Deps) http.Handler {
+// Handler builds the root HTTP handler: API routes, /metrics (when m is
+// set) and the embedded UI. Cross-origin unsafe requests (CSRF) are rejected
+// before reaching them.
+func Handler(d api.Deps, m *metrics.Metrics) http.Handler {
 	mux := http.NewServeMux()
 	api.New(mux, d)
+	if m != nil {
+		mux.Handle("GET /metrics", m.Handler())
+	}
 	mux.Handle("/", ui.Handler(web.Assets()))
 	return http.NewCrossOriginProtection().Handler(mux)
 }
@@ -133,7 +138,11 @@ func RunNotify(ctx context.Context, cfg config.Config, version string, log *slog
 	}
 
 	bus := events.New()
-	keeper := &retention.Service{Inboxes: app.Inboxes, Messages: app.Messages, Blobs: app.Blobs, Limits: app.Limits, Events: bus, Log: log}
+	mets := metrics.New(app.DB.Size, log)
+	keeper := &retention.Service{
+		Inboxes: app.Inboxes, Messages: app.Messages, Blobs: app.Blobs, Limits: app.Limits, Events: bus, Log: log,
+		OnPruned: mets.Pruned,
+	}
 	secure := strings.HasPrefix(cfg.BaseURL, "https://")
 	tokens := &auth.Tokens{Store: sqlite.NewTokenStore(app.DB), Users: app.Users.Users}
 	authn := &auth.Authenticator{Mode: auth.Mode(cfg.Auth), Sessions: app.Sessions, Tokens: tokens, SecureCookies: secure}
@@ -188,7 +197,7 @@ func RunNotify(ctx context.Context, cfg config.Config, version string, log *slog
 			Events:       bus,
 			Auth:         authn,
 			OIDC:         oidcFlow,
-		}),
+		}, mets),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
