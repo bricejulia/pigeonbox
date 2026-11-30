@@ -16,11 +16,14 @@ const EnvPrefix = "PIGEONBOX_"
 
 // Config holds the runtime configuration for the serve command.
 type Config struct {
-	HTTPAddr  string
-	SMTPAddr  string
-	DataDir   string
-	LogLevel  string
-	LogFormat string
+	HTTPAddr string
+	SMTPAddr string
+	DataDir  string
+	// SMTPDefaultInbox names an inbox that receives unauthenticated mail.
+	// Empty means SMTP AUTH is required.
+	SMTPDefaultInbox string
+	LogLevel         string
+	LogFormat        string
 	// SecretKey is read from PIGEONBOX_SECRET_KEY only (never a flag, so it
 	// does not show in process listings). Empty means use <data-dir>/secret.key.
 	SecretKey string
@@ -42,6 +45,7 @@ func Load(name string, args []string, getenv func(string) string, stderr io.Writ
 
 	str(&c.HTTPAddr, "http-addr", ":8025", "HTTP listen address for UI, API and metrics")
 	str(&c.SMTPAddr, "smtp-addr", ":1025", "SMTP listen address")
+	str(&c.SMTPDefaultInbox, "smtp-default-inbox", "", "inbox name for mail sent without SMTP AUTH (created if missing); empty requires AUTH")
 	str(&c.DataDir, "data-dir", "data", "directory for the SQLite database")
 	str(&c.LogLevel, "log-level", "info", "log level: debug, info, warn, error")
 	str(&c.LogFormat, "log-format", "auto", "log format: auto (JSON unless TTY), json, text")

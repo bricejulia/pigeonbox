@@ -29,7 +29,7 @@ type env struct {
 	notified []*store.Message
 }
 
-func start(t *testing.T) *env {
+func start(t *testing.T, opts ...func(*env, *Deps)) *env {
 	t.Helper()
 	ctx := context.Background()
 	db, err := sqlite.Open(ctx, t.TempDir())
@@ -44,7 +44,7 @@ func start(t *testing.T) *env {
 		blobs:    sqlite.NewBlobStore(db),
 		inboxes:  &inbox.Service{Inboxes: sqlite.NewInboxStore(db), Box: box},
 	}
-	srv := New(Config{Domain: "test", MaxMessageBytes: 1 << 20}, Deps{
+	deps := Deps{
 		Inboxes:  e.inboxes.Inboxes,
 		Messages: e.messages,
 		Blobs:    e.blobs,
@@ -55,7 +55,11 @@ func start(t *testing.T) *env {
 			defer e.mu.Unlock()
 			e.notified = append(e.notified, m)
 		},
-	})
+	}
+	for _, o := range opts {
+		o(e, &deps)
+	}
+	srv := New(Config{Domain: "test", MaxMessageBytes: 1 << 20}, deps)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -245,5 +249,38 @@ func TestMultipleMessagesPerSession(t *testing.T) {
 		if len(m.EnvelopeRcpt) != 1 {
 			t.Fatalf("envelope leaked across messages: %v", m.EnvelopeRcpt)
 		}
+	}
+}
+
+func TestDefaultInbox(t *testing.T) {
+	var def *store.Inbox
+	e := start(t, func(e *env, d *Deps) {
+		in, _, err := e.inboxes.Create(context.Background(), "Local dev")
+		if err != nil {
+			t.Fatal(err)
+		}
+		def, d.DefaultInbox = in, in
+	})
+	staging, sc := e.newInbox(t, "Staging")
+
+	// No AUTH → default inbox.
+	if err := send(e.addr, nil, "a@app.test", []string{"b@example.com"}, "Subject: anon\r\n\r\nx\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	// Valid AUTH still routes to the authenticated inbox.
+	if err := send(e.addr, netsmtp.PlainAuth("", sc.Username, sc.Password, "127.0.0.1"), "a@app.test", []string{"b@example.com"}, "Subject: authed\r\n\r\nx\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	// Bad AUTH is rejected, not silently routed to the default inbox.
+	err := send(e.addr, netsmtp.PlainAuth("", sc.Username, "wrong", "127.0.0.1"), "a@app.test", []string{"b@example.com"}, "Subject: bad\r\n\r\nx\r\n")
+	if err == nil || !strings.Contains(err.Error(), "535") {
+		t.Fatalf("bad auth with default inbox: want 535, got %v", err)
+	}
+
+	if msgs := e.list(t, def.ID); len(msgs) != 1 || msgs[0].Subject != "anon" {
+		t.Fatalf("default inbox: %+v", msgs)
+	}
+	if msgs := e.list(t, staging.ID); len(msgs) != 1 || msgs[0].Subject != "authed" {
+		t.Fatalf("staging inbox: %+v", msgs)
 	}
 }

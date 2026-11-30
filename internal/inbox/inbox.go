@@ -53,6 +53,21 @@ func (s *Service) Create(ctx context.Context, name string) (*store.Inbox, Creden
 	return nil, Credentials{}, errors.New("could not generate a unique SMTP username")
 }
 
+// Ensure returns the first inbox named name, creating it if none exists.
+func (s *Service) Ensure(ctx context.Context, name string) (in *store.Inbox, created bool, err error) {
+	all, err := s.Inboxes.List(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	for i := range all {
+		if strings.EqualFold(all[i].Name, strings.TrimSpace(name)) {
+			return &all[i], false, nil
+		}
+	}
+	in, _, err = s.Create(ctx, name)
+	return in, err == nil, err
+}
+
 // Password decrypts the SMTP password of in.
 func (s *Service) Password(in *store.Inbox) (string, error) {
 	pw, err := s.Box.Decrypt(in.SMTPPasswordEnc)
