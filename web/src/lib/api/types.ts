@@ -7,3 +7,4 @@ export type MessageSummary = Schemas['MessageSummary'];
 export type MessageDetail = Schemas['MessageDetail'];
 export type Address = Schemas['Address'];
 export type AttachmentInfo = Schemas['AttachmentInfo'];
+export type Me = Schemas['Me'];
