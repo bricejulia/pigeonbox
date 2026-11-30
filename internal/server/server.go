@@ -99,6 +99,9 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 		Handler: Handler(api.Deps{
 			Version:   version,
 			Readiness: []api.ReadinessCheck{app.DB.Ping},
+			Inboxes:   app.Inboxes,
+			Messages:  app.Messages,
+			Blobs:     app.Blobs,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,

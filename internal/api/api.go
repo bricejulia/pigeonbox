@@ -8,6 +8,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+
+	"github.com/bricejulia/pigeonbox/internal/store"
 )
 
 // Prefix is the path prefix of every API route.
@@ -20,6 +22,9 @@ type ReadinessCheck func(ctx context.Context) error
 type Deps struct {
 	Version   string
 	Readiness []ReadinessCheck
+	Inboxes   store.InboxStore
+	Messages  store.MessageStore
+	Blobs     store.BlobStore
 }
 
 // Config returns the Huma configuration for pigeonbox.
@@ -37,6 +42,7 @@ func New(mux *http.ServeMux, d Deps) huma.API {
 	a := humago.New(mux, Config(d.Version))
 	registerHealth(a, d)
 	registerMeta(a, d)
+	registerMessages(a, d)
 	return a
 }
 

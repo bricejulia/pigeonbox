@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+	'/api/v1/inboxes/{inboxId}/messages': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List messages of an inbox */
+		get: operations['list-messages'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/version': {
 		parameters: {
 			query?: never;
@@ -25,6 +42,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		Address: {
+			address: string;
+			name?: string;
+		};
 		ErrorDetail: {
 			/** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
 			location?: string;
@@ -72,6 +93,43 @@ export interface components {
 			 */
 			type: string;
 		};
+		MessageList: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/MessageList.json
+			 */
+			readonly $schema?: string;
+			messages: components['schemas']['MessageSummary'][] | null;
+			/** @description Pass as cursor to get the next page; absent on the last page */
+			nextCursor?: string;
+		};
+		MessageSummary: {
+			/** @description Envelope recipients absent from To and Cc */
+			bcc: components['schemas']['Address'][] | null;
+			cc: components['schemas']['Address'][] | null;
+			from: components['schemas']['Address'][] | null;
+			/** @description True when a non-inline attachment is present */
+			hasAttachments: boolean;
+			/** @description Message ID (UUIDv7) */
+			id: string;
+			inboxId: string;
+			isRead: boolean;
+			/** Format: date-time */
+			receivedAt: string;
+			/**
+			 * Format: date-time
+			 * @description Date header, when parseable
+			 */
+			sentAt?: string;
+			/**
+			 * Format: int64
+			 * @description Raw size in bytes
+			 */
+			size: number;
+			subject: string;
+			to: components['schemas']['Address'][] | null;
+		};
 		Version: {
 			/**
 			 * Format: uri
@@ -94,6 +152,44 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+	'list-messages': {
+		parameters: {
+			query?: {
+				/** @description Case-insensitive substring of subject, from, to or cc */
+				search?: string;
+				/** @description Filter on non-inline attachments */
+				has_attachments?: 'true' | 'false';
+				limit?: number;
+				cursor?: string;
+			};
+			header?: never;
+			path: {
+				inboxId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['MessageList'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	'get-version': {
 		parameters: {
 			query?: never;
