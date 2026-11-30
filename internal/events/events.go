@@ -20,6 +20,9 @@ const (
 	MessageDeleted Kind = "message.deleted"
 	MessageRead    Kind = "message.read"
 	InboxCleared   Kind = "inbox.cleared"
+	// InboxPruned means many messages of an inbox were removed by retention:
+	// clients refetch instead of receiving one event per message.
+	InboxPruned Kind = "inbox.pruned"
 	// InboxChanged means an inbox was created, renamed or deleted.
 	InboxChanged Kind = "inbox.changed"
 	// AccessChanged means UserID's grants or global role changed: their

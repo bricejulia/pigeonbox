@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -22,9 +23,10 @@ import (
 
 // stack is a real pigeonbox (HTTP + SMTP on ephemeral ports, OIDC mode).
 type stack struct {
-	t    *testing.T
-	run  server.Running
-	base string
+	t      *testing.T
+	run    server.Running
+	base   string
+	client *http.Client
 }
 
 func start(t *testing.T) *stack {
@@ -59,7 +61,12 @@ func startWithLog(t *testing.T, logs io.Writer) *stack {
 	})
 	select {
 	case r := <-ready:
-		return &stack{t: t, run: r, base: "http://" + r.HTTPAddr}
+		// Own client, idle connections closed before the server stops:
+		// http.Server.Shutdown waits up to 5s for connections that were
+		// dialed but never used (Go's transport may dial spares).
+		client := &http.Client{Transport: &http.Transport{}}
+		t.Cleanup(client.CloseIdleConnections)
+		return &stack{t: t, run: r, base: "http://" + r.HTTPAddr, client: client}
 	case err := <-done:
 		t.Fatalf("server did not start: %v", err)
 	case <-time.After(5 * time.Second):
@@ -117,7 +124,7 @@ func (s *stack) do(method, path, body string, c *http.Cookie) (int, string) {
 	if c != nil {
 		req.AddCookie(c)
 	}
-	res, err := http.DefaultClient.Do(req)
+	res, err := s.client.Do(req)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -238,7 +245,7 @@ func TestLiveEventsRespectAccess(t *testing.T) {
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, s.base+"/api/v1/events", nil)
 	req.AddCookie(viewer)
-	res, err := http.DefaultClient.Do(req)
+	res, err := s.client.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +368,7 @@ func TestTokenMatrix(t *testing.T) {
 	call := func(method, path, tok string) int {
 		req, _ := http.NewRequest(method, s.base+path, nil)
 		req.Header.Set("Authorization", "Bearer "+tok)
-		res, err := http.DefaultClient.Do(req)
+		res, err := s.client.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -390,7 +397,7 @@ func TestTokenMatrix(t *testing.T) {
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, s.base+"/api/v1/events", nil)
 	req.Header.Set("Authorization", "Bearer "+tokens["scoped"])
-	res, err := http.DefaultClient.Do(req)
+	res, err := s.client.Do(req)
 	if err != nil || res.StatusCode != 200 {
 		t.Fatalf("sse with token: %v %v", err, res)
 	}
@@ -413,5 +420,23 @@ func TestTokenMatrix(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("no event on token stream")
+	}
+}
+
+// TestMaxCountEviction: an inbox limited to 2 messages keeps the newest 2
+// as mail arrives over SMTP.
+func TestMaxCountEviction(t *testing.T) {
+	s := start(t)
+	in, creds := s.inbox("Staging")
+	admin := s.user("admin@x.test", store.RoleAdmin, nil)
+	if code, body := s.do("PUT", "/api/v1/inboxes/"+in.ID+"/limits", `{"maxMessages":2}`, admin); code != 200 {
+		t.Fatalf("limits: %d %s", code, body)
+	}
+	for i := range 4 {
+		s.send(creds, fmt.Sprintf("mail %d", i))
+	}
+	_, body := s.do("GET", "/api/v1/inboxes/"+in.ID+"/messages", "", admin)
+	if strings.Count(body, `"subject"`) != 2 || !strings.Contains(body, "mail 3") || !strings.Contains(body, "mail 2") {
+		t.Fatalf("kept: %s", body)
 	}
 }

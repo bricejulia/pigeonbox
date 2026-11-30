@@ -63,6 +63,12 @@ type MessagePage struct {
 	NextCursor string
 }
 
+// Deleted identifies a deleted message.
+type Deleted struct {
+	ID      string
+	BlobKey string
+}
+
 // MessageStore persists message metadata.
 type MessageStore interface {
 	// Insert stores m and its attachments. ID, attachment IDs and
@@ -77,6 +83,10 @@ type MessageStore interface {
 	Delete(ctx context.Context, ids ...string) (blobKeys []string, err error)
 	// DeleteAll removes every message of an inbox and returns their blob keys.
 	DeleteAll(ctx context.Context, inboxID string) (blobKeys []string, err error)
+	// Prune deletes the messages of an inbox received before olderThan (zero
+	// time: none) and those beyond the newest keep (0: no count limit). It
+	// returns what was deleted, for blob cleanup and events.
+	Prune(ctx context.Context, inboxID string, keep int, olderThan time.Time) ([]Deleted, error)
 	// UnreadCounts returns unread message counts keyed by inbox ID.
 	UnreadCounts(ctx context.Context, inboxIDs ...string) (map[string]int, error)
 }

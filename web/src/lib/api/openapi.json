@@ -467,6 +467,16 @@
 				"required": ["userId", "email", "name", "role", "active", "createdAt"],
 				"type": "object"
 			},
+			"InboxPrunedEvent": {
+				"additionalProperties": false,
+				"properties": {
+					"inboxId": {
+						"type": "string"
+					}
+				},
+				"required": ["inboxId"],
+				"type": "object"
+			},
 			"InboxSummary": {
 				"additionalProperties": false,
 				"properties": {
@@ -1439,6 +1449,36 @@
 												},
 												"required": ["data", "event"],
 												"title": "Event inbox.cleared",
+												"type": "object"
+											},
+											{
+												"properties": {
+													"data": {
+														"$ref": "#/components/schemas/InboxPrunedEvent"
+													},
+													"event": {
+														"const": "inbox.pruned",
+														"description": "The event name.",
+														"type": "string"
+													},
+													"id": {
+														"description": "The event ID.",
+														"oneOf": [
+															{
+																"type": "integer"
+															},
+															{
+																"type": "string"
+															}
+														]
+													},
+													"retry": {
+														"description": "The retry time in milliseconds.",
+														"type": "integer"
+													}
+												},
+												"required": ["data", "event"],
+												"title": "Event inbox.pruned",
 												"type": "object"
 											},
 											{
