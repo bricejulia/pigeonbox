@@ -137,8 +137,9 @@
 					</Button>
 				</form>
 				<p class="text-xs text-muted-foreground">
-					Only invited users can be added. {#if session.isAdmin}Invite people from the Users page.{:else}Ask
-						an admin to invite someone new.{/if}
+					Only invited users can be added. {#if session.isAdmin}Invite people from the
+						<a href={resolve('/users')} class="underline">Users</a> page.{:else}Ask an admin to
+						invite someone new.{/if}
 				</p>
 
 				<div class="rounded-lg border">
