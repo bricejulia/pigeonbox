@@ -333,3 +333,85 @@ func TestDefaultSizeLimitAppliesToSMTP(t *testing.T) {
 	}
 	s.send(creds, "small enough")
 }
+
+// TestTokenMatrix: tokens over a real server, incl. SSE with a bearer token.
+func TestTokenMatrix(t *testing.T) {
+	s := start(t)
+	staging, stagingCreds := s.inbox("Staging")
+	other, otherCreds := s.inbox("Other")
+	s.send(stagingCreds, "staging mail")
+	s.send(otherCreds, "other mail")
+	msg, _ := s.latest(staging.ID)
+	admin := s.user("admin@x.test", store.RoleAdmin, nil)
+
+	token := func(body string) string {
+		code, out := s.do("POST", "/api/v1/tokens", body, admin)
+		if code != http.StatusCreated {
+			t.Fatalf("create token: %d %s", code, out)
+		}
+		var tk struct{ Token string }
+		_ = json.Unmarshal([]byte(out), &tk)
+		return tk.Token
+	}
+	tokens := map[string]string{
+		"full":      token(`{"name":"full"}`),
+		"read-only": token(`{"name":"ro","readOnly":true}`),
+		"scoped":    token(`{"name":"scoped","inboxIds":["` + staging.ID + `"]}`),
+	}
+	call := func(method, path, tok string) int {
+		req, _ := http.NewRequest(method, s.base+path, nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		return res.StatusCode
+	}
+	for _, c := range []struct {
+		name, method, path string
+		want               map[string]int
+	}{
+		{"read staging", "GET", "/api/v1/messages/" + msg, map[string]int{"full": 200, "read-only": 200, "scoped": 200}},
+		{"read other inbox", "GET", "/api/v1/inboxes/" + other.ID + "/messages", map[string]int{"full": 200, "read-only": 200, "scoped": 404}},
+		{"users", "GET", "/api/v1/users", map[string]int{"full": 200, "read-only": 403, "scoped": 403}},
+		{"list tokens", "GET", "/api/v1/tokens", map[string]int{"full": 403, "read-only": 403, "scoped": 403}},
+		{"clear staging", "DELETE", "/api/v1/inboxes/" + staging.ID + "/messages", map[string]int{"read-only": 403, "scoped": 204, "full": 204}},
+	} {
+		for _, name := range []string{"read-only", "scoped", "full"} {
+			if got := call(c.method, c.path, tokens[name]); got != c.want[name] {
+				t.Errorf("%-16s %-9s: got %d want %d", c.name, name, got, c.want[name])
+			}
+		}
+	}
+
+	// SSE with a scoped bearer token: only its inbox's events.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, s.base+"/api/v1/events", nil)
+	req.Header.Set("Authorization", "Bearer "+tokens["scoped"])
+	res, err := http.DefaultClient.Do(req)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("sse with token: %v %v", err, res)
+	}
+	defer func() { _ = res.Body.Close() }()
+	data := make(chan string, 8)
+	go func() {
+		sc := bufio.NewScanner(res.Body)
+		for sc.Scan() {
+			if l := sc.Text(); strings.Contains(l, "subject") {
+				data <- l
+			}
+		}
+	}()
+	s.send(otherCreds, "hidden from scoped token")
+	s.send(stagingCreds, "visible to scoped token")
+	select {
+	case l := <-data:
+		if !strings.Contains(l, "visible to scoped token") {
+			t.Fatalf("scoped token stream leaked: %s", l)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("no event on token stream")
+	}
+}

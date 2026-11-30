@@ -23,26 +23,51 @@ type Access struct {
 	Admin bool
 	// Roles holds member grants keyed by inbox ID (empty for admins).
 	Roles map[string]store.InboxRole
+	// Only, when non-nil, narrows access to these inboxes (scoped API token).
+	Only map[string]bool
+	// ReadOnly caps every inbox at View (read-only API token).
+	ReadOnly bool
 }
+
+// Narrowed reports whether an API token restricts this access, so global
+// admin operations are refused even to admins.
+func (a *Access) Narrowed() bool { return a != nil && (a.ReadOnly || a.Only != nil) }
 
 // Load computes the access of p.
 func Load(ctx context.Context, p *auth.Principal, grants store.GrantStore) (*Access, error) {
 	if p == nil {
 		return &Access{}, nil
 	}
-	if p.IsAdmin() {
-		return &Access{Admin: true}, nil
+	a := &Access{Admin: p.IsAdmin()}
+	if !a.Admin {
+		roles, err := grants.ForUser(ctx, p.User.ID)
+		if err != nil {
+			return nil, err
+		}
+		a.Roles = roles
 	}
-	roles, err := grants.ForUser(ctx, p.User.ID)
-	if err != nil {
-		return nil, err
+	// A token never exceeds its owner: it can only narrow.
+	if t := p.Token; t != nil {
+		a.ReadOnly = t.ReadOnly
+		if len(t.InboxIDs) > 0 {
+			a.Only = make(map[string]bool, len(t.InboxIDs))
+			for _, id := range t.InboxIDs {
+				a.Only[id] = true
+			}
+		}
 	}
-	return &Access{Roles: roles}, nil
+	return a, nil
 }
 
 // Can reports whether the caller has at least level on inboxID.
 func (a *Access) Can(inboxID string, level Level) bool {
 	if a == nil {
+		return false
+	}
+	if a.Only != nil && !a.Only[inboxID] {
+		return false
+	}
+	if a.ReadOnly && level != View {
 		return false
 	}
 	if a.Admin {
@@ -59,13 +84,14 @@ func (a *Access) Can(inboxID string, level Level) bool {
 
 // Role returns the caller's effective role on inboxID ("" without access).
 func (a *Access) Role(inboxID string) store.InboxRole {
-	if a != nil && a.Admin {
-		return store.InboxManager
-	}
-	if a == nil {
+	switch {
+	case !a.Can(inboxID, View):
 		return ""
+	case a.Can(inboxID, Manage):
+		return store.InboxManager
+	default:
+		return store.InboxViewer
 	}
-	return a.Roles[inboxID]
 }
 
 type ctxKey struct{}

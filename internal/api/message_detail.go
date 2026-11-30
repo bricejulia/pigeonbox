@@ -7,6 +7,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/bricejulia/pigeonbox/internal/authz"
 	"github.com/bricejulia/pigeonbox/internal/events"
 	"github.com/bricejulia/pigeonbox/internal/mail"
 	"github.com/bricejulia/pigeonbox/internal/store"
@@ -71,14 +72,15 @@ func registerMessageDetail(a huma.API, d Deps) {
 		Method:      http.MethodGet,
 		Path:        Prefix + "/v1/messages/{id}",
 		Summary:     "Get a message with headers and attachment list",
-		Description: "Opening a message marks it read unless mark_read=false.",
+		Description: "Opening a message marks it read unless mark_read=false or the caller uses a read-only token.",
 		Tags:        []string{"Messages"},
 	}, func(ctx context.Context, in *getMessageInput) (*messageDetailOutput, error) {
 		m, raw, err := loadMessage(ctx, d, in.ID)
 		if err != nil {
 			return nil, err
 		}
-		if in.MarkRead && !m.IsRead {
+		// Read-only tokens never change state, not even the read flag.
+		if in.MarkRead && !m.IsRead && !authz.FromContext(ctx).ReadOnly {
 			if err := d.Messages.SetRead(ctx, m.ID, true); err != nil {
 				return nil, storeErr(err, "message")
 			}

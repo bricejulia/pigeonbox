@@ -130,6 +130,15 @@ func (s *InboxStore) Delete(ctx context.Context, id string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Tokens scoped to this inbox only would lose their last scope row by
+	// cascade and silently cover every inbox: delete them instead.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM api_tokens WHERE id IN (
+			SELECT token_id FROM api_token_inboxes WHERE inbox_id = ?
+		) AND id NOT IN (
+			SELECT token_id FROM api_token_inboxes WHERE inbox_id <> ?
+		)`, id, id); err != nil {
+		return nil, err
+	}
 	res, err := tx.ExecContext(ctx, `DELETE FROM inboxes WHERE id = ?`, id)
 	if err != nil {
 		return nil, err
