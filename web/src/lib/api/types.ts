@@ -14,3 +14,5 @@ export type SMTPSettings = Schemas['SMTPSettings'];
 export type InboxLimits = Schemas['InboxLimits'];
 export type LimitOverride = Schemas['LimitOverride'];
 export type LimitValues = Schemas['LimitValues'];
+export type Token = Schemas['Token'];
+export type CreatedToken = Schemas['CreatedToken'];

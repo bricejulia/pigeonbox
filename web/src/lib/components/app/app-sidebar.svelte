@@ -8,6 +8,7 @@
 	import UserMenu from './user-menu.svelte';
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
+	import KeyRound from '@lucide/svelte/icons/key-round';
 	import CreateInboxDialog from './create-inbox-dialog.svelte';
 	import { session } from '#lib/stores/session.svelte.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
@@ -70,6 +71,22 @@
 				{/if}
 			</a>
 		{/each}
+	</nav>
+
+	<nav class="space-y-0.5 px-2 pb-2" aria-label="Account">
+		<a
+			href={resolve('/tokens')}
+			aria-current={page.route.id === '/tokens' ? 'page' : undefined}
+			title="API tokens"
+			class={[
+				'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-sidebar-accent max-md:justify-center',
+				page.route.id === '/tokens' &&
+					'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+			]}
+		>
+			<KeyRound class="size-4 shrink-0 text-muted-foreground" />
+			<span class="max-md:hidden">API tokens</span>
+		</a>
 	</nav>
 
 	{#if session.isAdmin}
