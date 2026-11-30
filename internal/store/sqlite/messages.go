@@ -302,3 +302,39 @@ func (s *MessageStore) UnreadCounts(ctx context.Context, inboxIDs ...string) (ma
 	}
 	return counts, rows.Err()
 }
+
+// Prune implements store.MessageStore. Both rules run in one statement, so a
+// concurrent insert cannot be pruned by a stale count.
+func (s *MessageStore) Prune(ctx context.Context, inboxID string, keep int, olderThan time.Time) ([]store.Deleted, error) {
+	if keep <= 0 && olderThan.IsZero() {
+		return nil, nil
+	}
+	var (
+		clauses []string
+		args    = []any{inboxID}
+	)
+	if !olderThan.IsZero() {
+		clauses = append(clauses, "received_at < ?")
+		args = append(args, toMillis(olderThan))
+	}
+	if keep > 0 {
+		clauses = append(clauses, `id IN (SELECT id FROM messages WHERE inbox_id = ?
+			ORDER BY received_at DESC, id DESC LIMIT -1 OFFSET ?)`)
+		args = append(args, inboxID, keep)
+	}
+	query := `DELETE FROM messages WHERE inbox_id = ? AND (` + strings.Join(clauses, " OR ") + `) RETURNING id, blob_key` //nolint:gosec // fixed clauses
+	rows, err := s.db.Write.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []store.Deleted
+	for rows.Next() {
+		var d store.Deleted
+		if err := rows.Scan(&d.ID, &d.BlobKey); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}

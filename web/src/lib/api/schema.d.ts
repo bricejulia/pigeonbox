@@ -759,6 +759,9 @@ export interface components {
 			role: 'viewer' | 'manager';
 			userId: string;
 		};
+		InboxPrunedEvent: {
+			inboxId: string;
+		};
 		InboxSummary: {
 			/** Format: date-time */
 			createdAt: string;
@@ -1239,6 +1242,18 @@ export interface operations {
 								 * @constant
 								 */
 								event: 'inbox.cleared';
+								/** @description The event ID. */
+								id?: number | string;
+								/** @description The retry time in milliseconds. */
+								retry?: number;
+						  }
+						| {
+								data: components['schemas']['InboxPrunedEvent'];
+								/**
+								 * @description The event name.
+								 * @constant
+								 */
+								event: 'inbox.pruned';
 								/** @description The event ID. */
 								id?: number | string;
 								/** @description The retry time in milliseconds. */

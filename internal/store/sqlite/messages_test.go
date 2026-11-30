@@ -179,3 +179,53 @@ func TestMessageReadDeleteCounts(t *testing.T) {
 		t.Fatal("other inbox must be untouched")
 	}
 }
+
+func TestPrune(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	inboxes, msgs := NewInboxStore(db), NewMessageStore(db)
+	in := &store.Inbox{Name: "P", SMTPUsername: "p", SMTPPasswordEnc: []byte{1}}
+	other := &store.Inbox{Name: "O", SMTPUsername: "o", SMTPPasswordEnc: []byte{1}}
+	_ = inboxes.Create(ctx, in)
+	_ = inboxes.Create(ctx, other)
+	base := time.UnixMilli(1_700_000_000_000).UTC()
+	var ids []string
+	for i := range 6 {
+		m := &store.Message{InboxID: in.ID, BlobKey: fmt.Sprintf("k%d", i), ReceivedAt: base.Add(time.Duration(i) * time.Hour)}
+		if err := msgs.Insert(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, m.ID)
+	}
+	_ = msgs.Insert(ctx, &store.Message{InboxID: other.ID, BlobKey: "ko", ReceivedAt: base})
+
+	if d, _ := msgs.Prune(ctx, in.ID, 0, time.Time{}); len(d) != 0 {
+		t.Fatal("no rule must delete nothing")
+	}
+	// Keep newest 4: messages 0 and 1 go.
+	d, err := msgs.Prune(ctx, in.ID, 4, time.Time{})
+	got := map[string]bool{}
+	for _, x := range d {
+		got[x.ID] = true
+	}
+	if err != nil || len(d) != 2 || !got[ids[0]] || !got[ids[1]] {
+		t.Fatalf("count: %+v %v", d, err)
+	}
+	// Older than message 3: message 2 goes. Count rule (keep 10) adds nothing.
+	d, _ = msgs.Prune(ctx, in.ID, 10, base.Add(3*time.Hour))
+	if len(d) != 1 || d[0].ID != ids[2] || d[0].BlobKey != "k2" {
+		t.Fatalf("ttl: %+v", d)
+	}
+	// Both rules together; other inbox untouched.
+	d, _ = msgs.Prune(ctx, in.ID, 1, base.Add(4*time.Hour))
+	if len(d) != 2 {
+		t.Fatalf("both: %+v", d)
+	}
+	page, _ := msgs.List(ctx, store.ListQuery{InboxID: in.ID})
+	if len(page.Messages) != 1 || page.Messages[0].ID != ids[5] {
+		t.Fatalf("left: %+v", page.Messages)
+	}
+	if page, _ := msgs.List(ctx, store.ListQuery{InboxID: other.ID}); len(page.Messages) != 1 {
+		t.Fatal("other inbox pruned")
+	}
+}

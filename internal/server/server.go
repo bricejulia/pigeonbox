@@ -18,6 +18,7 @@ import (
 	"github.com/bricejulia/pigeonbox/internal/events"
 	"github.com/bricejulia/pigeonbox/internal/inbox"
 	"github.com/bricejulia/pigeonbox/internal/limits"
+	"github.com/bricejulia/pigeonbox/internal/retention"
 	"github.com/bricejulia/pigeonbox/internal/secret"
 	"github.com/bricejulia/pigeonbox/internal/smtp"
 	"github.com/bricejulia/pigeonbox/internal/store"
@@ -132,6 +133,7 @@ func RunNotify(ctx context.Context, cfg config.Config, version string, log *slog
 	}
 
 	bus := events.New()
+	keeper := &retention.Service{Messages: app.Messages, Blobs: app.Blobs, Limits: app.Limits, Events: bus, Log: log}
 	secure := strings.HasPrefix(cfg.BaseURL, "https://")
 	tokens := &auth.Tokens{Store: sqlite.NewTokenStore(app.DB), Users: app.Users.Users}
 	authn := &auth.Authenticator{Mode: auth.Mode(cfg.Auth), Sessions: app.Sessions, Tokens: tokens, SecureCookies: secure}
@@ -203,6 +205,13 @@ func RunNotify(ctx context.Context, cfg config.Config, version string, log *slog
 		},
 		OnMessage: func(m *store.Message) {
 			bus.Publish(events.Event{Kind: events.MessageCreated, InboxID: m.InboxID, MessageID: m.ID, Message: m})
+			in, err := app.Inboxes.Get(ctx, m.InboxID)
+			if err == nil {
+				err = keeper.AfterInsert(ctx, in)
+			}
+			if err != nil {
+				log.Error("retention after insert", "inbox", m.InboxID, "err", err)
+			}
 		},
 	}
 	// Open SSE streams would otherwise hold Shutdown until its timeout.

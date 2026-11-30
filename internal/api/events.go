@@ -41,6 +41,12 @@ type MessageReadEvent struct {
 	IsRead  bool   `json:"isRead"`
 }
 
+// InboxPrunedEvent is sent when retention removed many messages of an
+// inbox at once: refetch its messages.
+type InboxPrunedEvent struct {
+	InboxID string `json:"inboxId"`
+}
+
 // InboxClearedEvent is sent when every message of an inbox is deleted.
 type InboxClearedEvent struct {
 	InboxID string `json:"inboxId"`
@@ -63,6 +69,8 @@ func toSSE(e events.Event) any {
 		return MessageReadEvent{ID: e.MessageID, InboxID: e.InboxID, IsRead: e.IsRead}
 	case events.InboxCleared:
 		return InboxClearedEvent{InboxID: e.InboxID}
+	case events.InboxPruned:
+		return InboxPrunedEvent{InboxID: e.InboxID}
 	case events.InboxChanged:
 		return InboxChangedEvent{InboxID: e.InboxID, Deleted: e.Deleted}
 	}
@@ -85,6 +93,7 @@ func registerEvents(a huma.API, d Deps) {
 		string(events.MessageRead):    MessageReadEvent{},
 		string(events.InboxCleared):   InboxClearedEvent{},
 		string(events.InboxChanged):   InboxChangedEvent{},
+		string(events.InboxPruned):    InboxPrunedEvent{},
 	}, func(ctx context.Context, in *eventsInput, send sse.Sender) {
 		// Access is fixed for the life of the stream; an AccessChanged event
 		// for this user ends it so the client reconnects with fresh access.
