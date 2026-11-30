@@ -35,6 +35,8 @@ type Config struct {
 	SMTPMaxMessageBytes int64
 	LogLevel            string
 	LogFormat           string
+	// Auth is "oidc" or "none" (development: no login, everyone is admin).
+	Auth string
 	// AdminEmails are created or promoted to admin at every start; never
 	// demoted (removing an email from the list changes nothing).
 	AdminEmails []string
@@ -98,6 +100,7 @@ func Load(name string, args []string, getenv func(string) string, stderr io.Writ
 	str(&c.LogLevel, "log-level", "info", "log level: debug, info, warn, error")
 	str(&c.LogFormat, "log-format", "auto", "log format: auto (JSON unless TTY), json, text")
 
+	str(&c.Auth, "auth", "none", "authentication: oidc, or none for local development (everyone is admin)")
 	var adminEmails string
 	str(&adminEmails, "admin-emails", "", "comma-separated emails created or promoted to admin at start (never demoted)")
 
@@ -148,6 +151,11 @@ func (c Config) validate() error {
 	}
 	if c.SMTPRequireTLS && c.SMTPTLSCert == "" && !c.SMTPTLSSelfSigned {
 		errs = append(errs, errors.New("smtp-require-tls needs smtp-tls-cert/key or smtp-tls-self-signed"))
+	}
+	switch c.Auth {
+	case "none", "oidc":
+	default:
+		errs = append(errs, fmt.Errorf("invalid auth %q (want oidc or none)", c.Auth))
 	}
 	if c.SMTPMaxMessageBytes <= 0 {
 		errs = append(errs, errors.New("smtp-max-message-bytes must be positive"))
