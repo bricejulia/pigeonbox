@@ -38,6 +38,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/messages/{id}/attachments/{attachmentId}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Download an attachment or inline part
+		 * @description Always served with Content-Disposition: attachment.
+		 */
+		get: operations['get-message-attachment'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/messages/{id}/html': {
 		parameters: {
 			query?: never;
@@ -50,6 +70,23 @@ export interface paths {
 		 * @description Inline cid: images are embedded as data: URIs. A strict CSP blocks scripts, forms and every network request except remote images when images=true.
 		 */
 		get: operations['get-message-html'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/messages/{id}/raw': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Download the raw .eml source */
+		get: operations['get-message-raw'];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -341,6 +378,38 @@ export interface operations {
 			};
 		};
 	};
+	'get-message-attachment': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				attachmentId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Decoded part content, with its own Content-Type */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/octet-stream': string;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	'get-message-html': {
 		parameters: {
 			query?: {
@@ -367,6 +436,37 @@ export interface operations {
 				};
 				content: {
 					'text/html': string;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'get-message-raw': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Raw RFC 5322 source */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'message/rfc822': string;
 				};
 			};
 			/** @description Error */

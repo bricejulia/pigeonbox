@@ -500,6 +500,56 @@
 				"tags": ["Messages"]
 			}
 		},
+		"/api/v1/messages/{id}/attachments/{attachmentId}": {
+			"get": {
+				"description": "Always served with Content-Disposition: attachment.",
+				"operationId": "get-message-attachment",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "attachmentId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/octet-stream": {
+								"schema": {
+									"contentMediaType": "application/octet-stream",
+									"format": "binary",
+									"type": "string"
+								}
+							}
+						},
+						"description": "Decoded part content, with its own Content-Type"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"summary": "Download an attachment or inline part",
+				"tags": ["Messages"]
+			}
+		},
 		"/api/v1/messages/{id}/html": {
 			"get": {
 				"description": "Inline cid: images are embedded as data: URIs. A strict CSP blocks scripts, forms and every network request except remote images when images=true.",
@@ -574,6 +624,47 @@
 					}
 				},
 				"summary": "Get the HTML body for a sandboxed iframe",
+				"tags": ["Messages"]
+			}
+		},
+		"/api/v1/messages/{id}/raw": {
+			"get": {
+				"operationId": "get-message-raw",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"message/rfc822": {
+								"schema": {
+									"contentMediaType": "application/octet-stream",
+									"format": "binary",
+									"type": "string"
+								}
+							}
+						},
+						"description": "Raw RFC 5322 source"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"summary": "Download the raw .eml source",
 				"tags": ["Messages"]
 			}
 		},
