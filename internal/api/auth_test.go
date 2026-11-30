@@ -21,8 +21,10 @@ func oidcEnv(t *testing.T) (*env, *auth.Authenticator, *store.User) {
 	if err := users.Create(t.Context(), u); err != nil {
 		t.Fatal(err)
 	}
-	a := &auth.Authenticator{Mode: auth.ModeOIDC, Sessions: &auth.Sessions{Store: sqlite.NewSessionStore(db), Users: users}}
+	tokens := &auth.Tokens{Store: sqlite.NewTokenStore(db), Users: users}
+	a := &auth.Authenticator{Mode: auth.ModeOIDC, Sessions: &auth.Sessions{Store: sqlite.NewSessionStore(db), Users: users}, Tokens: tokens}
 	e.deps.Auth = a
+	e.deps.Tokens = tokens
 	mux := http.NewServeMux()
 	New(mux, e.deps)
 	e.handler = mux

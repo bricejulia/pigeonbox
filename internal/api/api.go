@@ -34,6 +34,8 @@ type Deps struct {
 	Users     store.UserStore
 	// InboxService creates inboxes with SMTP credentials.
 	InboxService *inbox.Service
+	// Tokens issues personal API tokens.
+	Tokens *auth.Tokens
 	// Limits resolves default and per-inbox limits.
 	Limits *limits.Service
 	// SMTP is shown in inbox SMTP settings.
@@ -79,6 +81,7 @@ func New(mux *http.ServeMux, d Deps) huma.API {
 	registerInboxCRUD(a, d)
 	registerSMTPSettings(a, d)
 	registerLimits(a, d)
+	registerTokens(a, d)
 	registerEvents(a, d)
 	registerAuth(a, d)
 	registerLogin(a, d)

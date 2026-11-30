@@ -17,6 +17,7 @@ type Permission string
 const (
 	PermPublic        Permission = "public"         // anyone, even anonymous
 	PermUser          Permission = "user"           // any logged-in user; results filtered by access
+	PermSession       Permission = "session"        // logged in through the browser, not with an API token
 	PermAdmin         Permission = "admin"          // global admins
 	PermInboxView     Permission = "inbox:view"     // viewer, manager, admin
 	PermInboxManage   Permission = "inbox:manage"   // manager, admin
@@ -47,6 +48,10 @@ var permissions = map[string]Permission{
 	"rotate-inbox-smtp": PermInboxManage,
 	"get-inbox-limits":  PermInboxManage,
 	"set-inbox-limits":  PermInboxManage,
+
+	"list-tokens":  PermSession,
+	"create-token": PermSession,
+	"revoke-token": PermSession,
 
 	"get-default-limits": PermAdmin,
 	"set-default-limits": PermAdmin,
@@ -110,6 +115,14 @@ func authorize(a huma.API, d Deps) func(huma.Context, func(huma.Context)) {
 		)
 		switch perm {
 		case PermUser:
+			next(ctx)
+			return
+		case PermSession:
+			if p.Token != nil {
+				// A leaked token must not be able to mint or list tokens.
+				_ = huma.WriteErr(a, ctx, http.StatusForbidden, "manage API tokens from the web UI, not with a token")
+				return
+			}
 			next(ctx)
 			return
 		case PermAdmin:
