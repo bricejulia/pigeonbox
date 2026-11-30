@@ -13,6 +13,7 @@ import (
 	"github.com/bricejulia/pigeonbox/internal/auth"
 	"github.com/bricejulia/pigeonbox/internal/events"
 	"github.com/bricejulia/pigeonbox/internal/inbox"
+	"github.com/bricejulia/pigeonbox/internal/limits"
 	"github.com/bricejulia/pigeonbox/internal/store"
 )
 
@@ -33,6 +34,8 @@ type Deps struct {
 	Users     store.UserStore
 	// InboxService creates inboxes with SMTP credentials.
 	InboxService *inbox.Service
+	// Limits resolves default and per-inbox limits.
+	Limits *limits.Service
 	// SMTP is shown in inbox SMTP settings.
 	SMTP SMTPInfo
 	Log  *slog.Logger
@@ -75,6 +78,7 @@ func New(mux *http.ServeMux, d Deps) huma.API {
 	registerInboxes(a, d)
 	registerInboxCRUD(a, d)
 	registerSMTPSettings(a, d)
+	registerLimits(a, d)
 	registerEvents(a, d)
 	registerAuth(a, d)
 	registerLogin(a, d)

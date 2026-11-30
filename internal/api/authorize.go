@@ -45,6 +45,11 @@ var permissions = map[string]Permission{
 
 	"get-inbox-smtp":    PermInboxManage,
 	"rotate-inbox-smtp": PermInboxManage,
+	"get-inbox-limits":  PermInboxManage,
+	"set-inbox-limits":  PermInboxManage,
+
+	"get-default-limits": PermAdmin,
+	"set-default-limits": PermAdmin,
 
 	"list-messages":         PermInboxView,
 	"delete-inbox-messages": PermInboxManage,

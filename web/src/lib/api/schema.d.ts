@@ -147,6 +147,27 @@ export interface paths {
 		patch: operations['rename-inbox'];
 		trace?: never;
 	};
+	'/api/v1/inboxes/{inboxId}/limits': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Get an inbox's limits */
+		get: operations['get-inbox-limits'];
+		/**
+		 * Set an inbox's limit overrides
+		 * @description Replaces all overrides: omitted fields fall back to the defaults.
+		 */
+		put: operations['set-inbox-limits'];
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/inboxes/{inboxId}/members': {
 		parameters: {
 			query?: never;
@@ -365,6 +386,27 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/settings/limits': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Get the default limits of inboxes */
+		get: operations['get-default-limits'];
+		/**
+		 * Change the default limits of inboxes
+		 * @description Applies to every inbox without its own override. Admins only.
+		 */
+		put: operations['set-default-limits'];
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/users': {
 		parameters: {
 			query?: never;
@@ -536,6 +578,34 @@ export interface components {
 			 */
 			type: string;
 		};
+		GlobalLimits: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/GlobalLimits.json
+			 */
+			readonly $schema?: string;
+			/**
+			 * Format: int64
+			 * @description SMTP rejects larger messages (552)
+			 */
+			maxMessageBytes: number;
+			/**
+			 * Format: int64
+			 * @description Oldest messages are evicted beyond this count
+			 */
+			maxMessages: number;
+			/**
+			 * Format: int64
+			 * @description Hard cap set by --smtp-max-message-bytes
+			 */
+			serverMaxMessageBytes: number;
+			/**
+			 * Format: int64
+			 * @description Messages older than this are deleted
+			 */
+			ttlSeconds: number;
+		};
 		Header: {
 			name: string;
 			value: string;
@@ -567,6 +637,19 @@ export interface components {
 			unreadCount: number;
 			/** Format: date-time */
 			updatedAt: string;
+		};
+		InboxLimits: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/InboxLimits.json
+			 */
+			readonly $schema?: string;
+			defaults: components['schemas']['LimitValues'];
+			effective: components['schemas']['LimitValues'];
+			override: components['schemas']['LimitOverride'];
+			/** Format: int64 */
+			serverMaxMessageBytes: number;
 		};
 		InboxList: {
 			/**
@@ -613,6 +696,43 @@ export interface components {
 			inboxId: string;
 			/** @enum {string} */
 			role: 'viewer' | 'manager';
+		};
+		LimitOverride: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/LimitOverride.json
+			 */
+			readonly $schema?: string;
+			/** Format: int64 */
+			maxMessageBytes?: number;
+			/** Format: int64 */
+			maxMessages?: number;
+			/** Format: int64 */
+			ttlSeconds?: number;
+		};
+		LimitValues: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/LimitValues.json
+			 */
+			readonly $schema?: string;
+			/**
+			 * Format: int64
+			 * @description SMTP rejects larger messages (552)
+			 */
+			maxMessageBytes: number;
+			/**
+			 * Format: int64
+			 * @description Oldest messages are evicted beyond this count
+			 */
+			maxMessages: number;
+			/**
+			 * Format: int64
+			 * @description Messages older than this are deleted
+			 */
+			ttlSeconds: number;
 		};
 		Me: {
 			/**
@@ -1241,6 +1361,72 @@ export interface operations {
 			};
 		};
 	};
+	'get-inbox-limits': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				inboxId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['InboxLimits'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'set-inbox-limits': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				inboxId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['LimitOverride'];
+			};
+		};
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['InboxLimits'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	'list-inbox-members': {
 		parameters: {
 			query?: never;
@@ -1725,6 +1911,68 @@ export interface operations {
 				};
 				content: {
 					'text/plain': string;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'get-default-limits': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['GlobalLimits'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'set-default-limits': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['LimitValues'];
+			};
+		};
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['GlobalLimits'];
 				};
 			};
 			/** @description Error */

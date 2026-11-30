@@ -14,6 +14,7 @@ import (
 	"github.com/bricejulia/pigeonbox/internal/auth"
 	"github.com/bricejulia/pigeonbox/internal/events"
 	"github.com/bricejulia/pigeonbox/internal/inbox"
+	"github.com/bricejulia/pigeonbox/internal/limits"
 	"github.com/bricejulia/pigeonbox/internal/secret"
 	"github.com/bricejulia/pigeonbox/internal/store"
 	"github.com/bricejulia/pigeonbox/internal/store/sqlite"
@@ -45,6 +46,7 @@ func newEnv(t *testing.T) *env {
 	}
 	box, _ := secret.New(bytes.Repeat([]byte{9}, secret.KeySize))
 	d.InboxService = &inbox.Service{Inboxes: d.Inboxes, Box: box}
+	d.Limits = &limits.Service{Settings: sqlite.NewSettingsStore(db), Cap: 25 << 20}
 	in := &store.Inbox{Name: "Staging", SMTPUsername: "u1", SMTPPasswordEnc: []byte{1}}
 	if err := d.Inboxes.Create(context.Background(), in); err != nil {
 		t.Fatal(err)

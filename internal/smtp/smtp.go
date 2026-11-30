@@ -47,6 +47,9 @@ type Deps struct {
 	// DefaultInbox, if set, receives mail from clients that do not
 	// authenticate. Failed AUTH attempts are still rejected.
 	DefaultInbox *store.Inbox
+	// MaxBytes, if set, returns the inbox's effective size limit (per-inbox
+	// override or instance default). Without it only the override applies.
+	MaxBytes func(ctx context.Context, in *store.Inbox) (int64, error)
 }
 
 // Server wraps a go-smtp server.
@@ -173,7 +176,18 @@ var errTooLarge = &gosmtp.SMTPError{Code: 552, EnhancedCode: gosmtp.EnhancedCode
 
 func (s *session) Data(r io.Reader) error {
 	limit := s.maxBytes
-	if l := s.inbox.Limits.MaxMessageBytes; l != nil && (limit <= 0 || *l < limit) {
+	inboxLimit := s.inbox.Limits.MaxMessageBytes
+	if s.d.MaxBytes != nil {
+		lctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		l, err := s.d.MaxBytes(lctx, s.inbox)
+		cancel()
+		if err != nil {
+			_, _ = io.Copy(io.Discard, r) // go-smtp requires r to be consumed
+			return s.storeError("limits", err)
+		}
+		inboxLimit = &l
+	}
+	if l := inboxLimit; l != nil && *l > 0 && (limit <= 0 || *l < limit) {
 		limit = *l
 	}
 	var raw []byte

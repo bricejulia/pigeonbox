@@ -183,6 +183,8 @@ func TestAccessMatrix(t *testing.T) {
 		{"get inbox", "GET", fixed("/api/v1/inboxes/" + staging.ID), "", [4]int{200, 200, 200, 404}},
 		{"rename inbox", "PATCH", fixed("/api/v1/inboxes/" + staging.ID), `{"name":"Staging"}`, [4]int{200, 200, 403, 404}},
 		{"smtp settings", "GET", fixed("/api/v1/inboxes/" + staging.ID + "/smtp"), "", [4]int{200, 200, 403, 404}},
+		{"inbox limits", "GET", fixed("/api/v1/inboxes/" + staging.ID + "/limits"), "", [4]int{200, 200, 403, 404}},
+		{"default limits", "GET", fixed("/api/v1/settings/limits"), "", [4]int{200, 403, 403, 403}},
 		{"create inbox", "POST", fixed("/api/v1/inboxes"), `{"name":"New"}`, [4]int{201, 403, 403, 403}},
 		{"list messages", "GET", fixed("/api/v1/inboxes/" + staging.ID + "/messages"), "", [4]int{200, 200, 200, 404}},
 		{"get message", "GET", fixed("/api/v1/messages/" + msg), "", [4]int{200, 200, 200, 404}},
@@ -311,4 +313,23 @@ func (s *syncBuffer) String() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.b.String()
+}
+
+// TestDefaultSizeLimitAppliesToSMTP: an admin lowering the default size makes
+// SMTP reject larger mail with 552, without restart.
+func TestDefaultSizeLimitAppliesToSMTP(t *testing.T) {
+	s := start(t)
+	_, creds := s.inbox("Staging")
+	admin := s.user("admin@x.test", store.RoleAdmin, nil)
+	if code, body := s.do("PUT", "/api/v1/settings/limits", `{"maxMessages":1000,"ttlSeconds":604800,"maxMessageBytes":2048}`, admin); code != 200 {
+		t.Fatalf("set defaults: %d %s", code, body)
+	}
+	big := "Subject: big\r\n\r\n" + strings.Repeat("x", 70) + "\r\n"
+	big = strings.Repeat(big[len("Subject: big\r\n\r\n"):], 50)
+	a := netsmtp.PlainAuth("", creds.Username, creds.Password, "127.0.0.1")
+	err := netsmtp.SendMail(s.run.SMTPAddr, a, "app@app.test", []string{"bob@example.com"}, []byte("Subject: big\r\n\r\n"+big))
+	if err == nil || !strings.Contains(err.Error(), "552") {
+		t.Fatalf("3.6 KB message with a 2 KB default: %v", err)
+	}
+	s.send(creds, "small enough")
 }
