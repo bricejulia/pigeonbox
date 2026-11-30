@@ -96,3 +96,19 @@ func randomString(n int) string {
 	}
 	return string(out)
 }
+
+// Rotate replaces the SMTP password of an inbox; the old one stops working
+// at once (SMTP AUTH reads the stored password at every login). The
+// username is kept so only one setting changes in apps.
+func (s *Service) Rotate(ctx context.Context, id string) (*store.Inbox, Credentials, error) {
+	in, err := s.Inboxes.Get(ctx, id)
+	if err != nil {
+		return nil, Credentials{}, err
+	}
+	creds := Credentials{Username: in.SMTPUsername, Password: randomString(24)}
+	in.SMTPPasswordEnc = s.Box.Encrypt([]byte(creds.Password))
+	if err := s.Inboxes.Update(ctx, in); err != nil {
+		return nil, Credentials{}, err
+	}
+	return in, creds, nil
+}

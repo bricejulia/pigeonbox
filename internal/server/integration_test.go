@@ -3,11 +3,13 @@ package server_test
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	netsmtp "net/smtp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,6 +29,11 @@ type stack struct {
 
 func start(t *testing.T) *stack {
 	t.Helper()
+	return startWithLog(t, io.Discard)
+}
+
+func startWithLog(t *testing.T, logs io.Writer) *stack {
+	t.Helper()
 	env := map[string]string{
 		"PIGEONBOX_AUTH": "oidc", "PIGEONBOX_BASE_URL": "http://127.0.0.1",
 		// Discovery is lazy: never contacted unless someone logs in.
@@ -42,7 +49,7 @@ func start(t *testing.T) *stack {
 	ready := make(chan server.Running, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- server.RunNotify(ctx, cfg, "test", slog.New(slog.DiscardHandler), func(r server.Running) { ready <- r })
+		done <- server.RunNotify(ctx, cfg, "test", slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})), func(r server.Running) { ready <- r })
 	}()
 	t.Cleanup(func() {
 		cancel()
@@ -175,6 +182,7 @@ func TestAccessMatrix(t *testing.T) {
 		{"list inboxes", "GET", fixed("/api/v1/inboxes"), "", [4]int{200, 200, 200, 200}},
 		{"get inbox", "GET", fixed("/api/v1/inboxes/" + staging.ID), "", [4]int{200, 200, 200, 404}},
 		{"rename inbox", "PATCH", fixed("/api/v1/inboxes/" + staging.ID), `{"name":"Staging"}`, [4]int{200, 200, 403, 404}},
+		{"smtp settings", "GET", fixed("/api/v1/inboxes/" + staging.ID + "/smtp"), "", [4]int{200, 200, 403, 404}},
 		{"create inbox", "POST", fixed("/api/v1/inboxes"), `{"name":"New"}`, [4]int{201, 403, 403, 403}},
 		{"list messages", "GET", fixed("/api/v1/inboxes/" + staging.ID + "/messages"), "", [4]int{200, 200, 200, 404}},
 		{"get message", "GET", fixed("/api/v1/messages/" + msg), "", [4]int{200, 200, 200, 404}},
@@ -252,4 +260,55 @@ func TestLiveEventsRespectAccess(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("no event")
 	}
+}
+
+// TestRotateSMTPPassword: the old password stops working at once over real
+// SMTP, and no password ever reaches the logs.
+func TestRotateSMTPPassword(t *testing.T) {
+	var logs syncBuffer
+	s := startWithLog(t, &logs)
+	in, old := s.inbox("Staging")
+	admin := s.user("admin@x.test", store.RoleAdmin, nil)
+	s.send(old, "before rotation")
+
+	code, body := s.do("POST", "/api/v1/inboxes/"+in.ID+"/smtp/rotate", "", admin)
+	if code != http.StatusOK {
+		t.Fatalf("rotate: %d %s", code, body)
+	}
+	var rotated struct{ Username, Password string }
+	if err := json.Unmarshal([]byte(body), &rotated); err != nil {
+		t.Fatal(err)
+	}
+	a := netsmtp.PlainAuth("", old.Username, old.Password, "127.0.0.1")
+	err := netsmtp.SendMail(s.run.SMTPAddr, a, "app@app.test", []string{"bob@example.com"}, []byte("Subject: x\r\n\r\nx\r\n"))
+	if err == nil || !strings.Contains(err.Error(), "535") {
+		t.Fatalf("old password still accepted: %v", err)
+	}
+	s.send(inbox.Credentials{Username: rotated.Username, Password: rotated.Password}, "after rotation")
+
+	for _, pw := range []string{old.Password, rotated.Password} {
+		if strings.Contains(logs.String(), pw) {
+			t.Fatalf("password %q found in logs", pw)
+		}
+	}
+	if !strings.Contains(logs.String(), "smtp password rotated") {
+		t.Fatal("rotation not logged")
+	}
+}
+
+type syncBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
 }

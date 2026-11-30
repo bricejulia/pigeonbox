@@ -696,6 +696,55 @@
 				"required": ["name"],
 				"type": "object"
 			},
+			"SMTPSettings": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/SMTPSettings.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"acceptsUnauthenticated": {
+						"description": "Also receives mail sent without SMTP AUTH (default inbox)",
+						"type": "boolean"
+					},
+					"host": {
+						"examples": ["mail.example.com"],
+						"type": "string"
+					},
+					"password": {
+						"type": "string"
+					},
+					"port": {
+						"examples": [1025],
+						"format": "int64",
+						"type": "integer"
+					},
+					"requireTls": {
+						"description": "AUTH refused before STARTTLS",
+						"type": "boolean"
+					},
+					"startTls": {
+						"description": "STARTTLS offered",
+						"type": "boolean"
+					},
+					"username": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"host",
+					"port",
+					"username",
+					"password",
+					"startTls",
+					"requireTls",
+					"acceptsUnauthenticated"
+				],
+				"type": "object"
+			},
 			"SetMemberInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -1804,6 +1853,110 @@
 				],
 				"summary": "List messages of an inbox",
 				"tags": ["Messages"]
+			}
+		},
+		"/api/v1/inboxes/{inboxId}/smtp": {
+			"get": {
+				"description": "Managers only. The password is decrypted on demand and never logged.",
+				"operationId": "get-inbox-smtp",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "inboxId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SMTPSettings"
+								}
+							}
+						},
+						"description": "OK",
+						"headers": {
+							"Cache-Control": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "Get the inbox's SMTP settings and credentials",
+				"tags": ["Inboxes"]
+			}
+		},
+		"/api/v1/inboxes/{inboxId}/smtp/rotate": {
+			"post": {
+				"description": "The old password stops working immediately; the username is kept.",
+				"operationId": "rotate-inbox-smtp",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "inboxId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SMTPSettings"
+								}
+							}
+						},
+						"description": "OK",
+						"headers": {
+							"Cache-Control": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "Generate a new SMTP password",
+				"tags": ["Inboxes"]
 			}
 		},
 		"/api/v1/messages/{id}": {

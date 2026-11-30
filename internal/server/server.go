@@ -144,6 +144,26 @@ func RunNotify(ctx context.Context, cfg config.Config, version string, log *slog
 	}
 	go purgeSessions(ctx, app.Sessions, log)
 
+	var defaultInbox *store.Inbox
+	if name := cfg.SMTPDefaultInbox; name != "" {
+		in, created, err := app.Inbox.Ensure(ctx, name)
+		if err != nil {
+			_, _ = httpLn.Close(), smtpLn.Close()
+			return fmt.Errorf("default inbox: %w", err)
+		}
+		defaultInbox = in
+		log.Info("smtp accepts unauthenticated mail into default inbox", "inbox", in.Name, "id", in.ID, "created", created)
+	}
+	smtpHost, smtpPort := cfg.SMTPPublic()
+	smtpInfo := api.SMTPInfo{
+		Host: smtpHost, Port: smtpPort,
+		StartTLS:   cfg.SMTPTLSCert != "" || cfg.SMTPTLSSelfSigned,
+		RequireTLS: cfg.SMTPRequireTLS,
+	}
+	if defaultInbox != nil {
+		smtpInfo.DefaultInboxID = defaultInbox.ID
+	}
+
 	httpSrv := &http.Server{
 		Handler: Handler(api.Deps{
 			Version:      version,
@@ -154,6 +174,7 @@ func RunNotify(ctx context.Context, cfg config.Config, version string, log *slog
 			Grants:       app.Grants,
 			Users:        app.Users.Users,
 			InboxService: app.Inbox,
+			SMTP:         smtpInfo,
 			Log:          log,
 			Events:       bus,
 			Auth:         authn,
@@ -164,26 +185,18 @@ func RunNotify(ctx context.Context, cfg config.Config, version string, log *slog
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
 	smtpDeps := smtp.Deps{
-		Inboxes:  app.Inboxes,
-		Messages: app.Messages,
-		Blobs:    app.Blobs,
-		Creds:    app.Inbox,
-		Log:      log,
+		Inboxes:      app.Inboxes,
+		Messages:     app.Messages,
+		Blobs:        app.Blobs,
+		Creds:        app.Inbox,
+		Log:          log,
+		DefaultInbox: defaultInbox,
 		OnMessage: func(m *store.Message) {
 			bus.Publish(events.Event{Kind: events.MessageCreated, InboxID: m.InboxID, MessageID: m.ID, Message: m})
 		},
 	}
 	// Open SSE streams would otherwise hold Shutdown until its timeout.
 	httpSrv.RegisterOnShutdown(bus.Close)
-	if name := cfg.SMTPDefaultInbox; name != "" {
-		in, created, err := app.Inbox.Ensure(ctx, name)
-		if err != nil {
-			_, _ = httpLn.Close(), smtpLn.Close()
-			return fmt.Errorf("default inbox: %w", err)
-		}
-		smtpDeps.DefaultInbox = in
-		log.Info("smtp accepts unauthenticated mail into default inbox", "inbox", in.Name, "id", in.ID, "created", created)
-	}
 	smtpCfg := smtp.Config{
 		Addr:            cfg.SMTPAddr,
 		Domain:          "pigeonbox",

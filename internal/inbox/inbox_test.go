@@ -78,3 +78,27 @@ func TestRandomStringAlphabet(t *testing.T) {
 		}
 	}
 }
+
+func TestRotate(t *testing.T) {
+	db, err := sqlite.Open(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	box, _ := secret.New(bytes.Repeat([]byte{3}, secret.KeySize))
+	s := &Service{Inboxes: sqlite.NewInboxStore(db), Box: box}
+	ctx := context.Background()
+
+	in, old, _ := s.Create(ctx, "Staging")
+	_, rotated, err := s.Rotate(ctx, in.ID)
+	if err != nil || rotated.Username != old.Username || rotated.Password == old.Password || len(rotated.Password) != 24 {
+		t.Fatalf("rotate: %+v %v", rotated, err)
+	}
+	stored, _ := s.Inboxes.Get(ctx, in.ID)
+	if pw, _ := s.Password(stored); pw != rotated.Password {
+		t.Fatal("new password not stored")
+	}
+	if _, _, err := s.Rotate(ctx, "nope"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("missing: %v", err)
+	}
+}
