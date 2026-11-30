@@ -22,7 +22,7 @@ type sseEvent struct {
 func readSSE(ctx context.Context, t *testing.T, url string) <-chan sseEvent {
 	t.Helper()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	res, err := http.DefaultClient.Do(req)
+	res, err := http.DefaultClient.Do(req) //nolint:bodyclose // closed by the reader goroutine
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,8 +92,10 @@ func TestEventStream(t *testing.T) {
 	}
 
 	// Event for another inbox must be filtered out.
-	e.deps.Events.Publish(events.Event{Kind: events.MessageCreated, InboxID: other.ID, MessageID: "x",
-		Message: &store.Message{ID: "x", InboxID: other.ID}})
+	e.deps.Events.Publish(events.Event{
+		Kind: events.MessageCreated, InboxID: other.ID, MessageID: "x",
+		Message: &store.Message{ID: "x", InboxID: other.ID},
+	})
 
 	m := e.deliver(readFixture(t, "plain.eml"))
 	e.deps.Events.Publish(events.Event{Kind: events.MessageCreated, InboxID: m.InboxID, MessageID: m.ID, Message: m})
