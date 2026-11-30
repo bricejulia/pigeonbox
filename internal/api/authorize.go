@@ -38,6 +38,11 @@ var permissions = map[string]Permission{
 	"list-inboxes":   PermUser,
 	"stream-events":  PermUser,
 
+	"create-inbox": PermAdmin,
+	"get-inbox":    PermInboxView,
+	"rename-inbox": PermInboxManage,
+	"delete-inbox": PermAdmin,
+
 	"list-messages":         PermInboxView,
 	"delete-inbox-messages": PermInboxManage,
 

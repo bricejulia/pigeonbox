@@ -66,6 +66,25 @@
 				"required": ["id", "filename", "contentType", "inline", "size"],
 				"type": "object"
 			},
+			"CreateInboxInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/CreateInboxInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"name": {
+						"maxLength": 100,
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["name"],
+				"type": "object"
+			},
 			"CreateUserInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -179,6 +198,19 @@
 				"required": ["name", "value"],
 				"type": "object"
 			},
+			"InboxChangedEvent": {
+				"additionalProperties": false,
+				"properties": {
+					"deleted": {
+						"type": "boolean"
+					},
+					"inboxId": {
+						"type": "string"
+					}
+				},
+				"required": ["inboxId"],
+				"type": "object"
+			},
 			"InboxClearedEvent": {
 				"additionalProperties": false,
 				"properties": {
@@ -187,6 +219,43 @@
 					}
 				},
 				"required": ["inboxId"],
+				"type": "object"
+			},
+			"InboxDetail": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/InboxDetail.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"createdAt": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"role": {
+						"description": "Caller's role (admins are managers everywhere)",
+						"enum": ["viewer", "manager"],
+						"type": "string"
+					},
+					"unreadCount": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"updatedAt": {
+						"format": "date-time",
+						"type": "string"
+					}
+				},
+				"required": ["updatedAt", "id", "name", "unreadCount", "role", "createdAt"],
 				"type": "object"
 			},
 			"InboxList": {
@@ -608,6 +677,25 @@
 				],
 				"type": "object"
 			},
+			"RenameInboxInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/RenameInboxInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"name": {
+						"maxLength": 100,
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["name"],
+				"type": "object"
+			},
 			"SetMemberInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -978,6 +1066,36 @@
 											{
 												"properties": {
 													"data": {
+														"$ref": "#/components/schemas/InboxChangedEvent"
+													},
+													"event": {
+														"const": "inbox.changed",
+														"description": "The event name.",
+														"type": "string"
+													},
+													"id": {
+														"description": "The event ID.",
+														"oneOf": [
+															{
+																"type": "integer"
+															},
+															{
+																"type": "string"
+															}
+														]
+													},
+													"retry": {
+														"description": "The retry time in milliseconds.",
+														"type": "integer"
+													}
+												},
+												"required": ["data", "event"],
+												"title": "Event inbox.changed",
+												"type": "object"
+											},
+											{
+												"properties": {
+													"data": {
 														"$ref": "#/components/schemas/InboxClearedEvent"
 													},
 													"event": {
@@ -1185,6 +1303,181 @@
 					}
 				],
 				"summary": "List the caller's inboxes with unread counts",
+				"tags": ["Inboxes"]
+			},
+			"post": {
+				"description": "Generates its SMTP credentials (see get-inbox-smtp). Admins only.",
+				"operationId": "create-inbox",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateInboxInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/InboxDetail"
+								}
+							}
+						},
+						"description": "Created"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "Create an inbox",
+				"tags": ["Inboxes"]
+			}
+		},
+		"/api/v1/inboxes/{inboxId}": {
+			"delete": {
+				"description": "Admins only. Its SMTP credentials stop working immediately.",
+				"operationId": "delete-inbox",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "inboxId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "No Content"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "Delete an inbox with all its messages",
+				"tags": ["Inboxes"]
+			},
+			"get": {
+				"operationId": "get-inbox",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "inboxId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/InboxDetail"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "Get an inbox",
+				"tags": ["Inboxes"]
+			},
+			"patch": {
+				"operationId": "rename-inbox",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "inboxId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RenameInboxInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/InboxDetail"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "Rename an inbox",
 				"tags": ["Inboxes"]
 			}
 		},

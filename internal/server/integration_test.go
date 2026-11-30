@@ -173,6 +173,9 @@ func TestAccessMatrix(t *testing.T) {
 	fixed := func(p string) func() string { return func() string { return p } }
 	ops := []op{
 		{"list inboxes", "GET", fixed("/api/v1/inboxes"), "", [4]int{200, 200, 200, 200}},
+		{"get inbox", "GET", fixed("/api/v1/inboxes/" + staging.ID), "", [4]int{200, 200, 200, 404}},
+		{"rename inbox", "PATCH", fixed("/api/v1/inboxes/" + staging.ID), `{"name":"Staging"}`, [4]int{200, 200, 403, 404}},
+		{"create inbox", "POST", fixed("/api/v1/inboxes"), `{"name":"New"}`, [4]int{201, 403, 403, 403}},
 		{"list messages", "GET", fixed("/api/v1/inboxes/" + staging.ID + "/messages"), "", [4]int{200, 200, 200, 404}},
 		{"get message", "GET", fixed("/api/v1/messages/" + msg), "", [4]int{200, 200, 200, 404}},
 		{"text", "GET", fixed("/api/v1/messages/" + msg + "/text"), "", [4]int{200, 200, 200, 404}},
@@ -186,6 +189,7 @@ func TestAccessMatrix(t *testing.T) {
 		{"other inbox", "GET", fixed("/api/v1/inboxes/" + other.ID + "/messages"), "", [4]int{200, 404, 404, 404}},
 		{"other message", "GET", fixed("/api/v1/messages/" + otherMsg), "", [4]int{200, 404, 404, 404}},
 		{"users", "GET", fixed("/api/v1/users"), "", [4]int{200, 403, 403, 403}},
+		{"delete other inbox", "DELETE", fixed("/api/v1/inboxes/" + other.ID), "", [4]int{204, 403, 403, 403}},
 		{"clear inbox", "DELETE", fixed("/api/v1/inboxes/" + staging.ID + "/messages"), "", [4]int{204, 204, 403, 404}},
 	}
 
