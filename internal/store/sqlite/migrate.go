@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
@@ -65,8 +66,28 @@ func migrate(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 	return nil
 }
 
+// noForeignKeys marks a migration that rebuilds tables referenced by
+// foreign keys. SQLite ignores PRAGMA foreign_keys inside a transaction, so it
+// is turned off on the connection around the transaction, and the result is
+// checked with foreign_key_check before commit (SQLite's 12-step ALTER
+// procedure). Without it, DROP TABLE would cascade-delete child rows.
+const noForeignKeys = "-- pigeonbox:foreign-keys-off"
+
 func apply(ctx context.Context, db *sql.DB, m migration) error {
-	tx, err := db.BeginTx(ctx, nil)
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+
+	if strings.HasPrefix(m.sql, noForeignKeys) {
+		if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+			return err
+		}
+		defer func() { _, _ = conn.ExecContext(context.WithoutCancel(ctx), `PRAGMA foreign_keys = ON`) }()
+	}
+
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -74,6 +95,16 @@ func apply(ctx context.Context, db *sql.DB, m migration) error {
 
 	if _, err := tx.ExecContext(ctx, m.sql); err != nil {
 		return err
+	}
+	if strings.HasPrefix(m.sql, noForeignKeys) {
+		var table string
+		err := tx.QueryRowContext(ctx, `PRAGMA foreign_key_check`).Scan(&table)
+		if err == nil {
+			return fmt.Errorf("foreign key violation in table %s", table)
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 	}
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)`,
