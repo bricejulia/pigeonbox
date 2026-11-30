@@ -96,6 +96,12 @@ export class MessageList {
 					this.items = this.items.filter((m) => m.id !== e.id);
 					break;
 				}
+				case 'inbox.pruned': {
+					// Retention removed many messages at once: refetch.
+					const e = data as { inboxId: string };
+					if (e.inboxId === this.inboxId) void this.reload();
+					break;
+				}
 				case 'inbox.cleared': {
 					const e = data as { inboxId: string };
 					if (e.inboxId === this.inboxId) {
