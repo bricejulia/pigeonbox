@@ -3,12 +3,20 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { ModeWatcher } from 'mode-watcher';
 	import AppSidebar from '#lib/components/app/app-sidebar.svelte';
+	import LoginScreen from '#lib/components/app/login-screen.svelte';
+	import DevBanner from '#lib/components/app/dev-banner.svelte';
 	import { inboxes } from '#lib/stores/inboxes.svelte.js';
+	import { session } from '#lib/stores/session.svelte.js';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
-	inboxes.start();
+	void session.load();
+
+	// Inboxes and the live stream need a session.
+	$effect(() => {
+		if (session.status === 'authenticated') inboxes.start();
+	});
 </script>
 
 <svelte:head>
@@ -17,9 +25,18 @@
 </svelte:head>
 
 <ModeWatcher />
-<div class="flex h-svh overflow-hidden text-sm">
-	<AppSidebar />
-	<main class="flex min-w-0 flex-1">
-		{@render children()}
-	</main>
-</div>
+{#if session.status === 'anonymous'}
+	<LoginScreen />
+{:else if session.status === 'error'}
+	<p class="p-8 text-center text-destructive">pigeonbox is unreachable. Retry in a moment.</p>
+{:else if session.status === 'authenticated'}
+	<div class="flex h-svh flex-col overflow-hidden text-sm">
+		{#if session.dev}<DevBanner />{/if}
+		<div class="flex min-h-0 flex-1">
+			<AppSidebar />
+			<main class="flex min-w-0 flex-1">
+				{@render children()}
+			</main>
+		</div>
+	</div>
+{/if}

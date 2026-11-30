@@ -5,6 +5,7 @@
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import { inboxes } from '#lib/stores/inboxes.svelte.js';
 	import ThemeToggle from '#lib/components/theme-toggle.svelte';
+	import UserMenu from './user-menu.svelte';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 </script>
 
@@ -64,7 +65,8 @@
 		{/each}
 	</nav>
 
-	<div class="flex items-center justify-end border-t px-3 py-2 max-md:justify-center">
+	<div class="flex items-center gap-1 border-t p-2 max-md:flex-col">
+		<UserMenu />
 		<ThemeToggle />
 	</div>
 </aside>
