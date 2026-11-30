@@ -45,6 +45,7 @@ func New(mux *http.ServeMux, d Deps) huma.API {
 	registerMessages(a, d)
 	registerMessageDetail(a, d)
 	registerMessageBodies(a, d)
+	registerMessageDownloads(a, d)
 	return a
 }
 
