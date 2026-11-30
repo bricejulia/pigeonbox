@@ -2,6 +2,7 @@ package config
 
 import (
 	"io"
+	"strings"
 	"testing"
 )
 
@@ -105,5 +106,33 @@ func TestAdminEmails(t *testing.T) {
 	c, _, err := Load("serve", nil, func(k string) string { return env[k] }, io.Discard)
 	if err != nil || len(c.AdminEmails) != 2 || c.AdminEmails[0] != "a@x.test" || c.AdminEmails[1] != "b@x.test" {
 		t.Fatalf("%q %v", c.AdminEmails, err)
+	}
+}
+
+func TestValidateServe(t *testing.T) {
+	load := func(env map[string]string) Config {
+		c, _, err := Load("serve", nil, func(k string) string { return env[k] }, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	if err := load(nil).ValidateServe(); err == nil || !strings.Contains(err.Error(), "base-url, oidc-client-id, oidc-issuer") || !strings.Contains(err.Error(), "PIGEONBOX_AUTH=none") {
+		t.Fatalf("default oidc without settings: %v", err)
+	}
+	if err := load(map[string]string{"PIGEONBOX_AUTH": "none"}).ValidateServe(); err != nil {
+		t.Fatalf("none: %v", err)
+	}
+	ok := map[string]string{
+		"PIGEONBOX_BASE_URL": "https://mail.example.test/", "PIGEONBOX_OIDC_ISSUER": "https://idp.test",
+		"PIGEONBOX_OIDC_CLIENT_ID": "pb", "PIGEONBOX_OIDC_CLIENT_SECRET": "s",
+	}
+	c := load(ok)
+	if err := c.ValidateServe(); err != nil || c.BaseURL != "https://mail.example.test" || c.OIDCClientSecret != "s" {
+		t.Fatalf("valid: %v %+v", err, c)
+	}
+	ok["PIGEONBOX_BASE_URL"] = "mail.example.test"
+	if err := load(ok).ValidateServe(); err == nil {
+		t.Fatal("base-url without scheme accepted")
 	}
 }

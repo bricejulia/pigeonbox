@@ -537,6 +537,109 @@
 	},
 	"openapi": "3.1.0",
 	"paths": {
+		"/api/v1/auth/callback": {
+			"get": {
+				"description": "Register `\u003cbase-url\u003e/api/v1/auth/callback` at the provider. Only invited users can log in; refusals redirect to `/?login_error=\u003ccode\u003e`.",
+				"operationId": "login-callback",
+				"parameters": [
+					{
+						"explode": false,
+						"in": "query",
+						"name": "code",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"explode": false,
+						"in": "query",
+						"name": "state",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"description": "Set by the provider when the user cancels or is refused",
+						"explode": false,
+						"in": "query",
+						"name": "error",
+						"schema": {
+							"description": "Set by the provider when the user cancels or is refused",
+							"type": "string"
+						}
+					},
+					{
+						"in": "cookie",
+						"name": "pigeonbox_login",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "No Content",
+						"headers": {
+							"Location": {
+								"schema": {
+									"type": "string"
+								}
+							},
+							"Set-Cookie": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"302": {
+						"description": "Back to the app"
+					}
+				},
+				"summary": "OIDC redirect URI",
+				"tags": ["Auth"]
+			}
+		},
+		"/api/v1/auth/login": {
+			"get": {
+				"description": "Redirects to the identity provider (Authorization Code + PKCE). Open in the browser, not with fetch.",
+				"operationId": "login",
+				"parameters": [
+					{
+						"description": "Path to open after login (same origin only)",
+						"explode": false,
+						"in": "query",
+						"name": "return_to",
+						"schema": {
+							"description": "Path to open after login (same origin only)",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "No Content",
+						"headers": {
+							"Location": {
+								"schema": {
+									"type": "string"
+								}
+							},
+							"Set-Cookie": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"302": {
+						"description": "Redirect to the identity provider"
+					}
+				},
+				"summary": "Start OIDC login",
+				"tags": ["Auth"]
+			}
+		},
 		"/api/v1/auth/logout": {
 			"post": {
 				"description": "Ends the current session and clears the cookie. Idempotent.",

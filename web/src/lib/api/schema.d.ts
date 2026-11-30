@@ -4,6 +4,46 @@
  */
 
 export interface paths {
+	'/api/v1/auth/callback': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * OIDC redirect URI
+		 * @description Register `<base-url>/api/v1/auth/callback` at the provider. Only invited users can log in; refusals redirect to `/?login_error=<code>`.
+		 */
+		get: operations['login-callback'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/auth/login': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Start OIDC login
+		 * @description Redirects to the identity provider (Authorization Code + PKCE). Open in the browser, not with fetch.
+		 */
+		get: operations['login'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/auth/logout': {
 		parameters: {
 			query?: never;
@@ -474,6 +514,70 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+	'login-callback': {
+		parameters: {
+			query?: {
+				code?: string;
+				state?: string;
+				/** @description Set by the provider when the user cancels or is refused */
+				error?: string;
+			};
+			header?: never;
+			path?: never;
+			cookie?: {
+				pigeonbox_login?: string;
+			};
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					Location?: string;
+					'Set-Cookie'?: string;
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Back to the app */
+			302: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+		};
+	};
+	login: {
+		parameters: {
+			query?: {
+				/** @description Path to open after login (same origin only) */
+				return_to?: string;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					Location?: string;
+					'Set-Cookie'?: string;
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Redirect to the identity provider */
+			302: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+		};
+	};
 	logout: {
 		parameters: {
 			query?: never;

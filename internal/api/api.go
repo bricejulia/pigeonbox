@@ -31,6 +31,8 @@ type Deps struct {
 	Log       *slog.Logger
 	// Auth resolves callers. Nil means every non-public operation is refused.
 	Auth *auth.Authenticator
+	// OIDC runs the login flow; nil when auth is disabled.
+	OIDC *auth.OIDC
 	// Events receives message changes made through the API; nil drops them.
 	Events *events.Bus
 }
@@ -66,6 +68,7 @@ func New(mux *http.ServeMux, d Deps) huma.API {
 	registerInboxes(a, d)
 	registerEvents(a, d)
 	registerAuth(a, d)
+	registerLogin(a, d)
 	documentSecurity(a)
 	return a
 }
