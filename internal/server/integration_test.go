@@ -439,4 +439,12 @@ func TestMaxCountEviction(t *testing.T) {
 	if strings.Count(body, `"subject"`) != 2 || !strings.Contains(body, "mail 3") || !strings.Contains(body, "mail 2") {
 		t.Fatalf("kept: %s", body)
 	}
+
+	// Retention metrics (#49), scraped anonymously like Prometheus does.
+	code, m := s.do("GET", "/metrics", "", nil)
+	if code != 200 || !strings.Contains(m, `pigeonbox_messages_pruned_total{reason="evicted"} 2`) ||
+		!strings.Contains(m, `pigeonbox_messages_pruned_total{reason="expired"} 0`) ||
+		!strings.Contains(m, "pigeonbox_database_size_bytes ") || strings.Contains(m, "pigeonbox_database_size_bytes 0\n") {
+		t.Fatalf("metrics: %d\n%s", code, m)
+	}
 }
