@@ -53,9 +53,22 @@ func TestValidation(t *testing.T) {
 		{"--data-dir", ""},
 		{"--smtp-addr", ""},
 		{"--secret-key", "x"}, // env only, no flag
+		{"--smtp-tls-cert", "c.pem"},
+		{"--smtp-tls-cert", "c.pem", "--smtp-tls-key", "k.pem", "--smtp-tls-self-signed"},
+		{"--smtp-require-tls"},
 	} {
 		if _, _, err := Load("serve", args, env(nil), io.Discard); err == nil {
 			t.Errorf("expected error for %v", args)
 		}
+	}
+}
+
+func TestTLSOptions(t *testing.T) {
+	c, _, err := Load("serve", []string{"--smtp-require-tls"}, env(map[string]string{"PIGEONBOX_SMTP_TLS_SELF_SIGNED": "true"}), io.Discard)
+	if err != nil || !c.SMTPTLSSelfSigned || !c.SMTPRequireTLS {
+		t.Fatalf("got %+v %v", c, err)
+	}
+	if _, _, err := Load("serve", nil, env(map[string]string{"PIGEONBOX_SMTP_REQUIRE_TLS": "maybe"}), io.Discard); err == nil {
+		t.Fatal("invalid boolean env should fail")
 	}
 }

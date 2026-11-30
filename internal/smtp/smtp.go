@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/subtle"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -28,6 +29,10 @@ type Config struct {
 	Addr            string
 	Domain          string
 	MaxMessageBytes int64
+	// TLS enables STARTTLS when non-nil.
+	TLS *tls.Config
+	// RequireTLS rejects AUTH until STARTTLS is done.
+	RequireTLS bool
 }
 
 // Deps are the stores and services the SMTP server writes to.
@@ -59,8 +64,10 @@ func New(cfg Config, d Deps) *Server {
 	s.MaxRecipients = 100
 	s.ReadTimeout = 60 * time.Second
 	s.WriteTimeout = 60 * time.Second
-	// Plaintext AUTH is the norm for apps under test; STARTTLS is optional.
-	s.AllowInsecureAuth = true
+	// Plaintext AUTH is the norm for apps under test; STARTTLS is optional
+	// unless RequireTLS is set.
+	s.TLSConfig = cfg.TLS
+	s.AllowInsecureAuth = !cfg.RequireTLS
 	s.ErrorLog = slogAdapter{d.Log}
 	return &Server{srv: s, log: d.Log}
 }
