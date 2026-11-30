@@ -12,8 +12,8 @@ import (
 	"github.com/bricejulia/pigeonbox/internal/store"
 )
 
-// APIToken describes a personal API token (never its secret).
-type APIToken struct {
+// Token describes a personal API token (never its secret).
+type Token struct {
 	ID         string     `json:"id"`
 	Name       string     `json:"name"`
 	ReadOnly   bool       `json:"readOnly"`
@@ -23,15 +23,15 @@ type APIToken struct {
 	ExpiresAt  *time.Time `json:"expiresAt,omitempty"`
 }
 
-// CreatedAPIToken includes the secret, returned only once.
-type CreatedAPIToken struct {
-	APIToken
-	Token string `json:"token" doc:"Send as Authorization: Bearer <token>. Shown only once."`
+// CreatedToken includes the secret, returned only once.
+type CreatedToken struct {
+	Token
+	Secret string `json:"token" doc:"Send as Authorization: Bearer <token>. Shown only once."`
 }
 
-// APITokenList lists the caller's tokens, newest first.
-type APITokenList struct {
-	Tokens []APIToken `json:"tokens"`
+// TokenList lists the caller's tokens, newest first.
+type TokenList struct {
+	Tokens []Token `json:"tokens"`
 }
 
 type createTokenInput struct {
@@ -49,13 +49,13 @@ type tokenIDInput struct {
 
 type createdTokenOutput struct {
 	CacheControl string `header:"Cache-Control"`
-	Body         CreatedAPIToken
+	Body         CreatedToken
 }
 
-type tokenListOutput struct{ Body APITokenList }
+type tokenListOutput struct{ Body TokenList }
 
-func toAPIToken(t *store.APIToken) APIToken {
-	return APIToken{
+func toToken(t *store.APIToken) Token {
+	return Token{
 		ID: t.ID, Name: t.Name, ReadOnly: t.ReadOnly, InboxIDs: nonNil(t.InboxIDs),
 		CreatedAt: t.CreatedAt, LastUsedAt: t.LastUsedAt, ExpiresAt: t.ExpiresAt,
 	}
@@ -80,15 +80,15 @@ func registerTokens(a huma.API, d Deps) {
 	}, func(ctx context.Context, _ *struct{}) (*tokenListOutput, error) {
 		p, err := tokenOwner(ctx)
 		if err != nil {
-			return &tokenListOutput{Body: APITokenList{Tokens: []APIToken{}}}, nil //nolint:nilerr // dev mode: none
+			return &tokenListOutput{Body: TokenList{Tokens: []Token{}}}, nil //nolint:nilerr // dev mode: none
 		}
 		ts, err := d.Tokens.Store.ListForUser(ctx, p.User.ID)
 		if err != nil {
 			return nil, storeErr(err, "token")
 		}
-		out := &tokenListOutput{Body: APITokenList{Tokens: make([]APIToken, 0, len(ts))}}
+		out := &tokenListOutput{Body: TokenList{Tokens: make([]Token, 0, len(ts))}}
 		for i := range ts {
-			out.Body.Tokens = append(out.Body.Tokens, toAPIToken(&ts[i]))
+			out.Body.Tokens = append(out.Body.Tokens, toToken(&ts[i]))
 		}
 		return out, nil
 	})
@@ -123,7 +123,7 @@ func registerTokens(a huma.API, d Deps) {
 			return nil, storeErr(err, "inbox")
 		}
 		d.logger().InfoContext(ctx, "api token created", "user", p.User.Email, "token", tok.ID, "read_only", tok.ReadOnly, "inboxes", len(tok.InboxIDs))
-		return &createdTokenOutput{CacheControl: "no-store", Body: CreatedAPIToken{APIToken: toAPIToken(tok), Token: secret}}, nil
+		return &createdTokenOutput{CacheControl: "no-store", Body: CreatedToken{Token: toToken(tok), Secret: secret}}, nil
 	})
 
 	huma.Register(a, huma.Operation{

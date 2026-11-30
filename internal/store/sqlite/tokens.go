@@ -19,7 +19,8 @@ var _ store.TokenStore = (*TokenStore)(nil)
 // NewTokenStore returns a TokenStore backed by db.
 func NewTokenStore(db *DB) *TokenStore { return &TokenStore{db: db} }
 
-const tokenColumns = `id, user_id, name, read_only, created_at, last_used_at, expires_at`
+const tokenColumns = //nolint:gosec // G101: column names, not a credential
+`id, user_id, name, read_only, created_at, last_used_at, expires_at`
 
 func scanToken(row scanner) (*store.APIToken, error) {
 	var (

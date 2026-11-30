@@ -1,61 +1,6 @@
 {
 	"components": {
 		"schemas": {
-			"APIToken": {
-				"additionalProperties": false,
-				"properties": {
-					"createdAt": {
-						"format": "date-time",
-						"type": "string"
-					},
-					"expiresAt": {
-						"format": "date-time",
-						"type": "string"
-					},
-					"id": {
-						"type": "string"
-					},
-					"inboxIds": {
-						"description": "Empty: every inbox the owner can access",
-						"items": {
-							"type": "string"
-						},
-						"type": ["array", "null"]
-					},
-					"lastUsedAt": {
-						"format": "date-time",
-						"type": "string"
-					},
-					"name": {
-						"type": "string"
-					},
-					"readOnly": {
-						"type": "boolean"
-					}
-				},
-				"required": ["id", "name", "readOnly", "inboxIds", "createdAt"],
-				"type": "object"
-			},
-			"APITokenList": {
-				"additionalProperties": false,
-				"properties": {
-					"$schema": {
-						"description": "A URL to the JSON Schema for this object.",
-						"examples": ["https://example.com/api/schemas/APITokenList.json"],
-						"format": "uri",
-						"readOnly": true,
-						"type": "string"
-					},
-					"tokens": {
-						"items": {
-							"$ref": "#/components/schemas/APIToken"
-						},
-						"type": ["array", "null"]
-					}
-				},
-				"required": ["tokens"],
-				"type": "object"
-			},
 			"AddMemberInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -212,12 +157,12 @@
 				"required": ["email"],
 				"type": "object"
 			},
-			"CreatedAPIToken": {
+			"CreatedToken": {
 				"additionalProperties": false,
 				"properties": {
 					"$schema": {
 						"description": "A URL to the JSON Schema for this object.",
-						"examples": ["https://example.com/api/schemas/CreatedAPIToken.json"],
+						"examples": ["https://example.com/api/schemas/CreatedToken.json"],
 						"format": "uri",
 						"readOnly": true,
 						"type": "string"
@@ -1058,6 +1003,61 @@
 					}
 				},
 				"required": ["serverTime"],
+				"type": "object"
+			},
+			"Token": {
+				"additionalProperties": false,
+				"properties": {
+					"createdAt": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"expiresAt": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"inboxIds": {
+						"description": "Empty: every inbox the owner can access",
+						"items": {
+							"type": "string"
+						},
+						"type": ["array", "null"]
+					},
+					"lastUsedAt": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"readOnly": {
+						"type": "boolean"
+					}
+				},
+				"required": ["id", "name", "readOnly", "inboxIds", "createdAt"],
+				"type": "object"
+			},
+			"TokenList": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/TokenList.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"tokens": {
+						"items": {
+							"$ref": "#/components/schemas/Token"
+						},
+						"type": ["array", "null"]
+					}
+				},
+				"required": ["tokens"],
 				"type": "object"
 			},
 			"UpdateUserInputBody": {
@@ -2804,7 +2804,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/APITokenList"
+									"$ref": "#/components/schemas/TokenList"
 								}
 							}
 						},
@@ -2847,7 +2847,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/CreatedAPIToken"
+									"$ref": "#/components/schemas/CreatedToken"
 								}
 							}
 						},
