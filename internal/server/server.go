@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/bricejulia/pigeonbox/internal/api"
+	"github.com/bricejulia/pigeonbox/internal/auth"
 	"github.com/bricejulia/pigeonbox/internal/config"
 	"github.com/bricejulia/pigeonbox/internal/events"
 	"github.com/bricejulia/pigeonbox/internal/inbox"
@@ -35,6 +36,7 @@ type App struct {
 	Blobs    *sqlite.BlobStore
 	Inbox    *inbox.Service
 	Users    *users.Service
+	Sessions *auth.Sessions
 }
 
 // Open opens the database and secret key in cfg.DataDir.
@@ -56,13 +58,15 @@ func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error
 	}
 
 	inboxes := sqlite.NewInboxStore(db)
+	userStore := sqlite.NewUserStore(db)
 	return &App{
 		DB:       db,
 		Inboxes:  inboxes,
 		Messages: sqlite.NewMessageStore(db),
 		Blobs:    sqlite.NewBlobStore(db),
 		Inbox:    &inbox.Service{Inboxes: inboxes, Box: box},
-		Users:    &users.Service{Users: sqlite.NewUserStore(db)},
+		Users:    &users.Service{Users: userStore},
+		Sessions: &auth.Sessions{Store: sqlite.NewSessionStore(db), Users: userStore},
 	}, nil
 }
 
@@ -70,11 +74,12 @@ func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error
 func (a *App) Close() error { return a.DB.Close() }
 
 // Handler builds the root HTTP handler: API routes plus the embedded UI.
+// Cross-origin unsafe requests (CSRF) are rejected before reaching them.
 func Handler(d api.Deps) http.Handler {
 	mux := http.NewServeMux()
 	api.New(mux, d)
 	mux.Handle("/", ui.Handler(web.Assets()))
-	return mux
+	return http.NewCrossOriginProtection().Handler(mux)
 }
 
 // Run serves HTTP and SMTP until ctx is cancelled, then shuts both down.
@@ -104,6 +109,11 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 	}
 
 	bus := events.New()
+	authn := &auth.Authenticator{Mode: auth.Mode(cfg.Auth), Sessions: app.Sessions}
+	if authn.Mode == auth.ModeNone {
+		log.Warn("AUTHENTICATION DISABLED (auth=none): every visitor is admin. Use only for local development.")
+	}
+	go purgeSessions(ctx, app.Sessions, log)
 
 	httpSrv := &http.Server{
 		Handler: Handler(api.Deps{
@@ -114,6 +124,7 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 			Blobs:     app.Blobs,
 			Log:       log,
 			Events:    bus,
+			Auth:      authn,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
@@ -209,4 +220,23 @@ func seedAdmins(ctx context.Context, svc *users.Service, emails []string, log *s
 		}
 	}
 	return nil
+}
+
+// purgeSessions deletes expired sessions hourly until ctx is done. Idempotent,
+// so concurrent runs (several replicas) are harmless.
+func purgeSessions(ctx context.Context, s *auth.Sessions, log *slog.Logger) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if n, err := s.Purge(ctx); err != nil && ctx.Err() == nil {
+			log.Warn("purge expired sessions", "err", err)
+		} else if n > 0 {
+			log.Debug("purged expired sessions", "count", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }

@@ -4,6 +4,46 @@
  */
 
 export interface paths {
+	'/api/v1/auth/logout': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Log out
+		 * @description Ends the current session and clears the cookie. Idempotent.
+		 */
+		post: operations['logout'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/auth/me': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Get the logged-in user
+		 * @description 401 when not logged in.
+		 */
+		get: operations['get-me'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/events': {
 		parameters: {
 			query?: never;
@@ -287,6 +327,24 @@ export interface components {
 			/** Format: int64 */
 			unreadCount: number;
 		};
+		Me: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/Me.json
+			 */
+			readonly $schema?: string;
+			/**
+			 * @description none = development mode, login disabled
+			 * @enum {string}
+			 */
+			authMode: 'oidc' | 'none';
+			email: string;
+			id: string;
+			name: string;
+			/** @enum {string} */
+			role: 'admin' | 'member';
+		};
 		MessageCreatedEvent: {
 			message: components['schemas']['MessageSummary'];
 		};
@@ -416,6 +474,65 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+	logout: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: {
+				pigeonbox_session?: string;
+			};
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					'Set-Cookie'?: string;
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'get-me': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Me'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	'stream-events': {
 		parameters: {
 			query?: {

@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
+	"github.com/bricejulia/pigeonbox/internal/auth"
 	"github.com/bricejulia/pigeonbox/internal/events"
 	"github.com/bricejulia/pigeonbox/internal/store"
 )
@@ -28,6 +29,8 @@ type Deps struct {
 	Messages  store.MessageStore
 	Blobs     store.BlobStore
 	Log       *slog.Logger
+	// Auth resolves callers. Nil means every non-public operation is refused.
+	Auth *auth.Authenticator
 	// Events receives message changes made through the API; nil drops them.
 	Events *events.Bus
 }
@@ -52,6 +55,7 @@ func Config(version string) huma.Config {
 // New registers all operations on mux and returns the API.
 func New(mux *http.ServeMux, d Deps) huma.API {
 	a := humago.New(mux, Config(d.Version))
+	a.UseMiddleware(authenticate(a, d))
 	registerHealth(a, d)
 	registerMeta(a, d)
 	registerMessages(a, d)
@@ -61,6 +65,8 @@ func New(mux *http.ServeMux, d Deps) huma.API {
 	registerMessageManagement(a, d)
 	registerInboxes(a, d)
 	registerEvents(a, d)
+	registerAuth(a, d)
+	documentSecurity(a)
 	return a
 }
 
@@ -74,23 +80,23 @@ type statusOutput struct{ Body Status }
 func ok() *statusOutput { return &statusOutput{Body: Status{Status: "ok"}} }
 
 func registerHealth(a huma.API, d Deps) {
-	huma.Register(a, huma.Operation{
+	huma.Register(a, public(huma.Operation{
 		OperationID: "healthz",
 		Method:      http.MethodGet,
 		Path:        "/healthz",
 		Summary:     "Liveness probe",
 		Hidden:      true,
-	}, func(context.Context, *struct{}) (*statusOutput, error) {
+	}), func(context.Context, *struct{}) (*statusOutput, error) {
 		return ok(), nil
 	})
 
-	huma.Register(a, huma.Operation{
+	huma.Register(a, public(huma.Operation{
 		OperationID: "readyz",
 		Method:      http.MethodGet,
 		Path:        "/readyz",
 		Summary:     "Readiness probe",
 		Hidden:      true,
-	}, func(ctx context.Context, _ *struct{}) (*statusOutput, error) {
+	}), func(ctx context.Context, _ *struct{}) (*statusOutput, error) {
 		var errs []error
 		for _, check := range d.Readiness {
 			errs = append(errs, check(ctx))
@@ -110,13 +116,13 @@ type Version struct {
 type versionOutput struct{ Body Version }
 
 func registerMeta(a huma.API, d Deps) {
-	huma.Register(a, huma.Operation{
+	huma.Register(a, public(huma.Operation{
 		OperationID: "get-version",
 		Method:      http.MethodGet,
 		Path:        Prefix + "/v1/version",
 		Summary:     "Get server version",
 		Tags:        []string{"Meta"},
-	}, func(context.Context, *struct{}) (*versionOutput, error) {
+	}), func(context.Context, *struct{}) (*versionOutput, error) {
 		return &versionOutput{Body: Version{Version: d.Version}}, nil
 	})
 }

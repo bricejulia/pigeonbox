@@ -173,6 +173,38 @@
 				"required": ["id", "name", "unreadCount", "createdAt"],
 				"type": "object"
 			},
+			"Me": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/Me.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"authMode": {
+						"description": "none = development mode, login disabled",
+						"enum": ["oidc", "none"],
+						"type": "string"
+					},
+					"email": {
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"role": {
+						"enum": ["admin", "member"],
+						"type": "string"
+					}
+				},
+				"required": ["id", "email", "name", "role", "authMode"],
+				"type": "object"
+			},
 			"MessageCreatedEvent": {
 				"additionalProperties": false,
 				"properties": {
@@ -488,6 +520,14 @@
 				"required": ["version"],
 				"type": "object"
 			}
+		},
+		"securitySchemes": {
+			"session": {
+				"description": "Session cookie set by the OIDC login.",
+				"in": "cookie",
+				"name": "pigeonbox_session",
+				"type": "apiKey"
+			}
 		}
 	},
 	"info": {
@@ -497,6 +537,80 @@
 	},
 	"openapi": "3.1.0",
 	"paths": {
+		"/api/v1/auth/logout": {
+			"post": {
+				"description": "Ends the current session and clears the cookie. Idempotent.",
+				"operationId": "logout",
+				"parameters": [
+					{
+						"in": "cookie",
+						"name": "pigeonbox_session",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "No Content",
+						"headers": {
+							"Set-Cookie": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"summary": "Log out",
+				"tags": ["Auth"]
+			}
+		},
+		"/api/v1/auth/me": {
+			"get": {
+				"description": "401 when not logged in.",
+				"operationId": "get-me",
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Me"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "Get the logged-in user",
+				"tags": ["Auth"]
+			}
+		},
 		"/api/v1/events": {
 			"get": {
 				"description": "Sends `ready` on connect, then message events. A comment line is sent every 25s as heartbeat. Events are not replayed after a reconnect: refetch on `ready`. The server closes the stream if the client falls behind.",
@@ -691,6 +805,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"session": []
+					}
+				],
 				"summary": "Stream message events (Server-Sent Events)",
 				"tags": ["Events"]
 			}
@@ -720,6 +839,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"session": []
+					}
+				],
 				"summary": "List inboxes with unread counts",
 				"tags": ["Inboxes"]
 			}
@@ -752,6 +876,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"session": []
+					}
+				],
 				"summary": "Delete every message of an inbox",
 				"tags": ["Messages"]
 			},
@@ -832,6 +961,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"session": []
+					}
+				],
 				"summary": "List messages of an inbox",
 				"tags": ["Messages"]
 			}
@@ -864,6 +998,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"session": []
+					}
+				],
 				"summary": "Delete a message",
 				"tags": ["Messages"]
 			},
@@ -913,6 +1052,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"session": []
+					}
+				],
 				"summary": "Get a message with headers and attachment list",
 				"tags": ["Messages"]
 			}
@@ -963,6 +1107,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"session": []
+					}
+				],
 				"summary": "Download an attachment or inline part",
 				"tags": ["Messages"]
 			}
@@ -1040,6 +1189,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"session": []
+					}
+				],
 				"summary": "Get the HTML body for a sandboxed iframe",
 				"tags": ["Messages"]
 			}
@@ -1081,6 +1235,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"session": []
+					}
+				],
 				"summary": "Download the raw .eml source",
 				"tags": ["Messages"]
 			}
@@ -1124,6 +1283,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"session": []
+					}
+				],
 				"summary": "Mark a message read or unread",
 				"tags": ["Messages"]
 			}
@@ -1191,6 +1355,11 @@
 						"description": "Error"
 					}
 				},
+				"security": [
+					{
+						"session": []
+					}
+				],
 				"summary": "Get the plain-text body",
 				"tags": ["Messages"]
 			}
