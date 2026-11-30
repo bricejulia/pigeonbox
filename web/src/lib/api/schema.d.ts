@@ -38,6 +38,46 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/messages/{id}/html': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Get the HTML body for a sandboxed iframe
+		 * @description Inline cid: images are embedded as data: URIs. A strict CSP blocks scripts, forms and every network request except remote images when images=true.
+		 */
+		get: operations['get-message-html'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/messages/{id}/text': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Get the plain-text body
+		 * @description Falls back to a text conversion of the HTML body when the message has no text part.
+		 */
+		get: operations['get-message-text'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/version': {
 		parameters: {
 			query?: never;
@@ -288,6 +328,81 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['MessageDetail'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'get-message-html': {
+		parameters: {
+			query?: {
+				/** @description Allow remote images (blocked by default to avoid tracking pixels) */
+				images?: boolean;
+			};
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description HTML body */
+			200: {
+				headers: {
+					'Cache-Control'?: string;
+					'Content-Security-Policy'?: string;
+					'Content-Type'?: string;
+					'Referrer-Policy'?: string;
+					'X-Content-Type-Options'?: string;
+					[name: string]: unknown;
+				};
+				content: {
+					'text/html': string;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'get-message-text': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Plain-text body */
+			200: {
+				headers: {
+					'Cache-Control'?: string;
+					'Content-Security-Policy'?: string;
+					'Content-Type'?: string;
+					'Referrer-Policy'?: string;
+					'X-Content-Type-Options'?: string;
+					[name: string]: unknown;
+				};
+				content: {
+					'text/plain': string;
 				};
 			};
 			/** @description Error */

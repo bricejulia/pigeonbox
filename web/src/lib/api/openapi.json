@@ -500,6 +500,150 @@
 				"tags": ["Messages"]
 			}
 		},
+		"/api/v1/messages/{id}/html": {
+			"get": {
+				"description": "Inline cid: images are embedded as data: URIs. A strict CSP blocks scripts, forms and every network request except remote images when images=true.",
+				"operationId": "get-message-html",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"description": "Allow remote images (blocked by default to avoid tracking pixels)",
+						"explode": false,
+						"in": "query",
+						"name": "images",
+						"schema": {
+							"description": "Allow remote images (blocked by default to avoid tracking pixels)",
+							"type": "boolean"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"text/html": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						},
+						"description": "HTML body",
+						"headers": {
+							"Cache-Control": {
+								"schema": {
+									"type": "string"
+								}
+							},
+							"Content-Security-Policy": {
+								"schema": {
+									"type": "string"
+								}
+							},
+							"Content-Type": {
+								"schema": {
+									"type": "string"
+								}
+							},
+							"Referrer-Policy": {
+								"schema": {
+									"type": "string"
+								}
+							},
+							"X-Content-Type-Options": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"summary": "Get the HTML body for a sandboxed iframe",
+				"tags": ["Messages"]
+			}
+		},
+		"/api/v1/messages/{id}/text": {
+			"get": {
+				"description": "Falls back to a text conversion of the HTML body when the message has no text part.",
+				"operationId": "get-message-text",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"text/plain": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						},
+						"description": "Plain-text body",
+						"headers": {
+							"Cache-Control": {
+								"schema": {
+									"type": "string"
+								}
+							},
+							"Content-Security-Policy": {
+								"schema": {
+									"type": "string"
+								}
+							},
+							"Content-Type": {
+								"schema": {
+									"type": "string"
+								}
+							},
+							"Referrer-Policy": {
+								"schema": {
+									"type": "string"
+								}
+							},
+							"X-Content-Type-Options": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"summary": "Get the plain-text body",
+				"tags": ["Messages"]
+			}
+		},
 		"/api/v1/version": {
 			"get": {
 				"operationId": "get-version",
