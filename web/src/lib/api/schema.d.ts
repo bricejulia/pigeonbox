@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+	'/api/v1/inboxes': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List inboxes with unread counts */
+		get: operations['list-inboxes'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/inboxes/{inboxId}/messages': {
 		parameters: {
 			query?: never;
@@ -15,7 +32,8 @@ export interface paths {
 		get: operations['list-messages'];
 		put?: never;
 		post?: never;
-		delete?: never;
+		/** Delete every message of an inbox */
+		delete: operations['delete-inbox-messages'];
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -28,11 +46,15 @@ export interface paths {
 			path?: never;
 			cookie?: never;
 		};
-		/** Get a message with headers and attachment list */
+		/**
+		 * Get a message with headers and attachment list
+		 * @description Opening a message marks it read unless mark_read=false.
+		 */
 		get: operations['get-message'];
 		put?: never;
 		post?: never;
-		delete?: never;
+		/** Delete a message */
+		delete: operations['delete-message'];
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -88,6 +110,26 @@ export interface paths {
 		/** Download the raw .eml source */
 		get: operations['get-message-raw'];
 		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/messages/{id}/read': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		/**
+		 * Mark a message read or unread
+		 * @description Read state is shared by every user of the inbox.
+		 */
+		put: operations['set-message-read'];
 		post?: never;
 		delete?: never;
 		options?: never;
@@ -205,6 +247,23 @@ export interface components {
 			name: string;
 			value: string;
 		};
+		InboxList: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/InboxList.json
+			 */
+			readonly $schema?: string;
+			inboxes: components['schemas']['InboxSummary'][] | null;
+		};
+		InboxSummary: {
+			/** Format: date-time */
+			createdAt: string;
+			id: string;
+			name: string;
+			/** Format: int64 */
+			unreadCount: number;
+		};
 		MessageDetail: {
 			/**
 			 * Format: uri
@@ -287,6 +346,15 @@ export interface components {
 			subject: string;
 			to: components['schemas']['Address'][] | null;
 		};
+		SetReadInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/SetReadInputBody.json
+			 */
+			readonly $schema?: string;
+			isRead: boolean;
+		};
 		Version: {
 			/**
 			 * Format: uri
@@ -309,6 +377,35 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+	'list-inboxes': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['InboxList'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	'list-messages': {
 		parameters: {
 			query?: {
@@ -347,9 +444,41 @@ export interface operations {
 			};
 		};
 	};
-	'get-message': {
+	'delete-inbox-messages': {
 		parameters: {
 			query?: never;
+			header?: never;
+			path: {
+				inboxId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'get-message': {
+		parameters: {
+			query?: {
+				/** @description Mark the message read (shared state); pass false to peek */
+				mark_read?: boolean;
+			};
 			header?: never;
 			path: {
 				id: string;
@@ -366,6 +495,35 @@ export interface operations {
 				content: {
 					'application/json': components['schemas']['MessageDetail'];
 				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'delete-message': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
 			};
 			/** @description Error */
 			default: {
@@ -468,6 +626,39 @@ export interface operations {
 				content: {
 					'message/rfc822': string;
 				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'set-message-read': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['SetReadInputBody'];
+			};
+		};
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
 			};
 			/** @description Error */
 			default: {

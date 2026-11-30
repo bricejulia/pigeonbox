@@ -39,6 +39,11 @@ type messageInput struct {
 	ID string `path:"id"`
 }
 
+type getMessageInput struct {
+	ID       string `path:"id"`
+	MarkRead bool   `query:"mark_read" default:"true" doc:"Mark the message read (shared state); pass false to peek"`
+}
+
 type messageDetailOutput struct{ Body MessageDetail }
 
 // loadMessage returns the message and its raw source.
@@ -65,11 +70,18 @@ func registerMessageDetail(a huma.API, d Deps) {
 		Method:      http.MethodGet,
 		Path:        Prefix + "/v1/messages/{id}",
 		Summary:     "Get a message with headers and attachment list",
+		Description: "Opening a message marks it read unless mark_read=false.",
 		Tags:        []string{"Messages"},
-	}, func(ctx context.Context, in *messageInput) (*messageDetailOutput, error) {
+	}, func(ctx context.Context, in *getMessageInput) (*messageDetailOutput, error) {
 		m, raw, err := loadMessage(ctx, d, in.ID)
 		if err != nil {
 			return nil, err
+		}
+		if in.MarkRead && !m.IsRead {
+			if err := d.Messages.SetRead(ctx, m.ID, true); err != nil {
+				return nil, storeErr(err, "message")
+			}
+			m.IsRead = true
 		}
 		p := mail.Parse(raw)
 		out := MessageDetail{

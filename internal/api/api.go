@@ -4,6 +4,7 @@ package api
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -25,6 +26,14 @@ type Deps struct {
 	Inboxes   store.InboxStore
 	Messages  store.MessageStore
 	Blobs     store.BlobStore
+	Log       *slog.Logger
+}
+
+func (d Deps) logger() *slog.Logger {
+	if d.Log != nil {
+		return d.Log
+	}
+	return slog.Default()
 }
 
 // Config returns the Huma configuration for pigeonbox.
@@ -46,6 +55,8 @@ func New(mux *http.ServeMux, d Deps) huma.API {
 	registerMessageDetail(a, d)
 	registerMessageBodies(a, d)
 	registerMessageDownloads(a, d)
+	registerMessageManagement(a, d)
+	registerInboxes(a, d)
 	return a
 }
 
