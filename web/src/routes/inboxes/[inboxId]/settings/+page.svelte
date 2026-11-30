@@ -16,6 +16,9 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Select from '#lib/components/ui/native-select/index.js';
 	import ConfirmDialog from '#lib/components/app/confirm-dialog.svelte';
+	import SmtpCredentials from '#lib/components/settings/smtp-credentials.svelte';
+	import InboxLimits from '#lib/components/settings/inbox-limits.svelte';
+	import { goto } from '$app/navigation';
 
 	type Role = 'viewer' | 'manager';
 
@@ -47,6 +50,34 @@
 		status = 'loading';
 		void load();
 	});
+
+	// Editable copy of the name, reset when the inbox (or its name) changes.
+	let name = $derived(inbox?.name ?? '');
+	let deleteOpen = $state(false);
+
+	async function rename(e: SubmitEvent) {
+		e.preventDefault();
+		const { error } = await api.PATCH('/api/v1/inboxes/{inboxId}', {
+			...path,
+			body: { name: name.trim() }
+		});
+		if (error) toast.error(problem(error, 'Could not rename'));
+		else {
+			toast.success('Inbox renamed');
+			await inboxes.load();
+		}
+	}
+
+	async function deleteInbox() {
+		const { error } = await api.DELETE('/api/v1/inboxes/{inboxId}', path);
+		if (error) {
+			toast.error(problem(error, 'Could not delete inbox'));
+			return;
+		}
+		toast.success('Inbox deleted');
+		await inboxes.load();
+		await goto(resolve('/'));
+	}
 
 	async function add(e: SubmitEvent) {
 		e.preventDefault();
@@ -109,7 +140,32 @@
 	{#if status === 'denied'}
 		<p class="m-auto text-muted-foreground">Only managers of this inbox can change its settings.</p>
 	{:else}
-		<div class="mx-auto w-full max-w-3xl space-y-8 p-4 lg:p-8">
+		<div class="mx-auto w-full max-w-3xl space-y-10 p-4 lg:p-8">
+			<section class="space-y-3" aria-labelledby="general-title">
+				<h2 id="general-title" class="text-base font-semibold">General</h2>
+				<form class="flex gap-2" onsubmit={rename}>
+					<Input
+						bind:value={name}
+						required
+						maxlength={100}
+						class="h-8 max-w-sm"
+						aria-label="Inbox name"
+					/>
+					<Button
+						type="submit"
+						size="sm"
+						variant="outline"
+						disabled={!name.trim() || name.trim() === inbox?.name}
+					>
+						Rename
+					</Button>
+				</form>
+			</section>
+
+			<SmtpCredentials {inboxId} />
+
+			<InboxLimits {inboxId} />
+
 			<section class="space-y-4" aria-labelledby="members-title">
 				<div>
 					<h2 id="members-title" class="text-base font-semibold">Members</h2>
@@ -206,13 +262,32 @@
 				</div>
 			</section>
 
-			<section class="space-y-1 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-				<h2 class="font-medium text-foreground">SMTP credentials and limits</h2>
-				<p>Coming soon: view and rotate this inbox's SMTP credentials, and edit its limits.</p>
-			</section>
+			{#if session.isAdmin}
+				<section
+					class="space-y-3 rounded-lg border border-destructive/30 p-4"
+					aria-labelledby="danger-title"
+				>
+					<h2 id="danger-title" class="text-base font-semibold">Delete inbox</h2>
+					<p class="text-sm text-muted-foreground">
+						Deletes every message and stops its SMTP credentials from working. This cannot be
+						undone.
+					</p>
+					<Button variant="destructive" size="sm" onclick={() => (deleteOpen = true)}>
+						Delete inbox
+					</Button>
+				</section>
+			{/if}
 		</div>
 	{/if}
 </div>
+
+<ConfirmDialog
+	bind:open={deleteOpen}
+	title="Delete “{inbox?.name ?? ''}”?"
+	description="All its messages are deleted and apps sending with its credentials will be rejected."
+	action="Delete inbox"
+	onconfirm={deleteInbox}
+/>
 
 <ConfirmDialog
 	bind:open={confirmOpen}

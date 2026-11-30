@@ -7,6 +7,8 @@
 	import ThemeToggle from '#lib/components/theme-toggle.svelte';
 	import UserMenu from './user-menu.svelte';
 	import UsersIcon from '@lucide/svelte/icons/users';
+	import SettingsIcon from '@lucide/svelte/icons/settings';
+	import CreateInboxDialog from './create-inbox-dialog.svelte';
 	import { session } from '#lib/stores/session.svelte.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 </script>
@@ -22,10 +24,13 @@
 		<span class="font-semibold tracking-tight max-md:hidden">pigeonbox</span>
 	</a>
 
-	<div
-		class="px-3 pt-4 pb-1 text-[11px] font-medium tracking-wider text-muted-foreground uppercase max-md:sr-only"
-	>
-		Inboxes
+	<div class="flex items-center justify-between px-3 pt-4 pb-1 max-md:justify-center max-md:px-0">
+		<span
+			class="text-[11px] font-medium tracking-wider text-muted-foreground uppercase max-md:sr-only"
+		>
+			Inboxes
+		</span>
+		{#if session.isAdmin}<CreateInboxDialog />{/if}
 	</div>
 	<nav class="flex-1 space-y-0.5 overflow-y-auto px-2" aria-label="Inboxes">
 		{#if !inboxes.loaded}
@@ -86,6 +91,19 @@
 			>
 				<UsersIcon class="size-4 shrink-0 text-muted-foreground" />
 				<span class="max-md:hidden">Users</span>
+			</a>
+			<a
+				href={resolve('/settings')}
+				aria-current={page.route.id === '/settings' ? 'page' : undefined}
+				title="Settings"
+				class={[
+					'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-sidebar-accent max-md:justify-center',
+					page.route.id === '/settings' &&
+						'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+				]}
+			>
+				<SettingsIcon class="size-4 shrink-0 text-muted-foreground" />
+				<span class="max-md:hidden">Settings</span>
 			</a>
 		</nav>
 	{/if}

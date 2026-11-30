@@ -9,10 +9,19 @@
 	import { inboxes } from '#lib/stores/inboxes.svelte.js';
 	import { session } from '#lib/stores/session.svelte.js';
 	import type { LayoutProps } from './$types';
+	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 
 	let { children }: LayoutProps = $props();
 
 	void session.load();
+
+	// Leave an inbox that was deleted (or whose access was revoked).
+	$effect(() => {
+		const id = page.params.inboxId;
+		if (id && inboxes.loaded && !inboxes.byId(id)) void goto(resolve('/'), { replace: true });
+	});
 
 	// Inboxes and the live stream need a session.
 	$effect(() => {
