@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bricejulia/pigeonbox/internal/events"
 	"github.com/bricejulia/pigeonbox/internal/store"
 	"github.com/bricejulia/pigeonbox/internal/store/sqlite"
 )
@@ -32,6 +33,7 @@ func newEnv(t *testing.T) *env {
 		Inboxes:  sqlite.NewInboxStore(db),
 		Messages: sqlite.NewMessageStore(db),
 		Blobs:    sqlite.NewBlobStore(db),
+		Events:   events.New(),
 	}
 	in := &store.Inbox{Name: "Staging", SMTPUsername: "u1", SMTPPasswordEnc: []byte{1}}
 	if err := d.Inboxes.Create(context.Background(), in); err != nil {

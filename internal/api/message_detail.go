@@ -7,6 +7,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/bricejulia/pigeonbox/internal/events"
 	"github.com/bricejulia/pigeonbox/internal/mail"
 	"github.com/bricejulia/pigeonbox/internal/store"
 )
@@ -82,6 +83,7 @@ func registerMessageDetail(a huma.API, d Deps) {
 				return nil, storeErr(err, "message")
 			}
 			m.IsRead = true
+			d.Events.Publish(events.Event{Kind: events.MessageRead, InboxID: m.InboxID, MessageID: m.ID, IsRead: true})
 		}
 		p := mail.Parse(raw)
 		out := MessageDetail{
