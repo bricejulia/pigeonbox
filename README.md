@@ -39,7 +39,8 @@ Requirements: Go (version in `go.mod`), [Bun](https://bun.sh), [golangci-lint](h
 make web build        # build the UI, then the binary (UI embedded)
 ./bin/pigeonbox serve --auth none # dev mode, no login: http://localhost:8025, API docs at /api/docs
 
-make dev              # run the server from source
+make dev              # run the server from source, login disabled
+make dev-oidc         # same with SSO: starts Dex (compose.yaml), log in as admin@example.com / password
 make seed             # (server running) create an inbox, send test emails via curl
 cd web && bun run dev # UI with hot reload, proxies /api to :8025
 

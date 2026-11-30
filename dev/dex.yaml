@@ -1,0 +1,34 @@
+# Dex for local OIDC testing (docker compose up -d dex). NOT for production.
+# Users (password: "password"):
+#   admin@example.com  — seeded as admin by `make dev-oidc`
+#   alice@example.com  — invite her from the Users page or `pigeonbox user create`
+#   eve@example.com    — never invited: shows the "not invited" refusal
+issuer: http://127.0.0.1:5556/dex
+storage:
+  type: memory
+web:
+  http: 0.0.0.0:5556
+oauth2:
+  skipApprovalScreen: true
+staticClients:
+  - id: pigeonbox
+    secret: pigeonbox-dev-secret
+    name: pigeonbox (dev)
+    redirectURIs:
+      - http://127.0.0.1:8025/api/v1/auth/callback
+      - http://localhost:8025/api/v1/auth/callback
+      - http://localhost:5173/api/v1/auth/callback
+enablePasswordDB: true
+staticPasswords:
+  - email: admin@example.com
+    username: admin
+    userID: 00000000-0000-4000-8000-000000000001
+    hash: "$2a$10$7kOeE1DoVtOLt6WDnZYw1OjkTttdUxsU9pJn4HGV5GZD9P94JZTpa"
+  - email: alice@example.com
+    username: alice
+    userID: 00000000-0000-4000-8000-000000000002
+    hash: "$2a$10$7kOeE1DoVtOLt6WDnZYw1OjkTttdUxsU9pJn4HGV5GZD9P94JZTpa"
+  - email: eve@example.com
+    username: eve
+    userID: 00000000-0000-4000-8000-000000000003
+    hash: "$2a$10$7kOeE1DoVtOLt6WDnZYw1OjkTttdUxsU9pJn4HGV5GZD9P94JZTpa"

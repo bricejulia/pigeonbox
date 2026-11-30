@@ -1,7 +1,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: all build web gen test lint vuln clean dev seed
+.PHONY: all build web gen test lint vuln clean dev dev-oidc seed
 
 all: web build
 
@@ -33,6 +33,17 @@ vuln:
 ## dev: run the server with text logs (use `cd web && bun run dev` for the UI)
 dev:
 	go run ./cmd/pigeonbox serve --auth none --log-format text --log-level debug
+
+## dev-oidc: run the server with SSO login against Dex from compose.yaml (users in dev/dex.yaml).
+##           Open $(BASE_URL); with `bun run dev` use BASE_URL=http://localhost:5173.
+BASE_URL ?= http://localhost:8025
+dev-oidc:
+	docker compose up -d --wait dex
+	PIGEONBOX_OIDC_CLIENT_SECRET=pigeonbox-dev-secret \
+	go run ./cmd/pigeonbox serve --log-format text --log-level debug \
+		--base-url $(BASE_URL) \
+		--oidc-issuer http://127.0.0.1:5556/dex --oidc-client-id pigeonbox \
+		--admin-emails admin@example.com
 
 ## seed: create an inbox and send test emails to a running server (`make dev`)
 seed:
