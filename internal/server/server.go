@@ -120,11 +120,27 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 		smtpDeps.DefaultInbox = in
 		log.Info("smtp accepts unauthenticated mail into default inbox", "inbox", in.Name, "id", in.ID, "created", created)
 	}
-	smtpSrv := smtp.New(smtp.Config{
+	smtpCfg := smtp.Config{
 		Addr:            cfg.SMTPAddr,
 		Domain:          "pigeonbox",
 		MaxMessageBytes: 25 << 20,
-	}, smtpDeps)
+		RequireTLS:      cfg.SMTPRequireTLS,
+	}
+	switch {
+	case cfg.SMTPTLSCert != "":
+		smtpCfg.TLS, err = smtp.LoadTLS(cfg.SMTPTLSCert, cfg.SMTPTLSKey)
+	case cfg.SMTPTLSSelfSigned:
+		var fp string
+		smtpCfg.TLS, fp, err = smtp.SelfSignedTLS("localhost", "127.0.0.1", "::1")
+		if err == nil {
+			log.Info("smtp STARTTLS with self-signed certificate", "sha256", fp)
+		}
+	}
+	if err != nil {
+		_, _ = httpLn.Close(), smtpLn.Close()
+		return err
+	}
+	smtpSrv := smtp.New(smtpCfg, smtpDeps)
 
 	errc := make(chan error, 2)
 	go func() {

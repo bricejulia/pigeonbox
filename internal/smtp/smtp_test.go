@@ -3,6 +3,7 @@ package smtp
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"errors"
 	"io"
 	"log/slog"
@@ -30,6 +31,10 @@ type env struct {
 }
 
 func start(t *testing.T, opts ...func(*env, *Deps)) *env {
+	return startWith(t, Config{Domain: "test", MaxMessageBytes: 1 << 20}, opts...)
+}
+
+func startWith(t *testing.T, cfg Config, opts ...func(*env, *Deps)) *env {
 	t.Helper()
 	ctx := context.Background()
 	db, err := sqlite.Open(ctx, t.TempDir())
@@ -59,7 +64,7 @@ func start(t *testing.T, opts ...func(*env, *Deps)) *env {
 	for _, o := range opts {
 		o(e, &deps)
 	}
-	srv := New(Config{Domain: "test", MaxMessageBytes: 1 << 20}, deps)
+	srv := New(cfg, deps)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -282,5 +287,80 @@ func TestDefaultInbox(t *testing.T) {
 	}
 	if msgs := e.list(t, staging.ID); len(msgs) != 1 || msgs[0].Subject != "authed" {
 		t.Fatalf("staging inbox: %+v", msgs)
+	}
+}
+
+func tlsConfig(t *testing.T) *tls.Config {
+	t.Helper()
+	c, fp, err := SelfSignedTLS("127.0.0.1")
+	if err != nil || len(fp) != 64 {
+		t.Fatalf("self-signed: %v %q", err, fp)
+	}
+	return c
+}
+
+// sendTLS does STARTTLS (when useTLS), then AUTH PLAIN, then one message.
+func sendTLS(t *testing.T, addr string, c inbox.Credentials, useTLS bool, subject string) error {
+	t.Helper()
+	cl, err := netsmtp.Dial(addr)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = cl.Close() }()
+	if ok, _ := cl.Extension("STARTTLS"); !ok {
+		return errors.New("STARTTLS not advertised")
+	}
+	if useTLS {
+		if err := cl.StartTLS(&tls.Config{InsecureSkipVerify: true}); err != nil { //nolint:gosec // self-signed test cert
+			return err
+		}
+	}
+	if err := cl.Auth(netsmtp.PlainAuth("", c.Username, c.Password, "127.0.0.1")); err != nil {
+		return err
+	}
+	if err := cl.Mail("a@app.test"); err != nil {
+		return err
+	}
+	if err := cl.Rcpt("b@example.com"); err != nil {
+		return err
+	}
+	w, err := cl.Data()
+	if err != nil {
+		return err
+	}
+	_, _ = io.WriteString(w, "Subject: "+subject+"\r\n\r\nx\r\n")
+	if err := w.Close(); err != nil {
+		return err
+	}
+	return cl.Quit()
+}
+
+func TestStartTLS(t *testing.T) {
+	e := startWith(t, Config{Domain: "test", MaxMessageBytes: 1 << 20, TLS: tlsConfig(t)})
+	in, c := e.newInbox(t, "TLS")
+	if err := sendTLS(t, e.addr, c, true, "over tls"); err != nil {
+		t.Fatal(err)
+	}
+	// STARTTLS is optional: plaintext AUTH still works.
+	if err := sendTLS(t, e.addr, c, false, "plain"); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(e.list(t, in.ID)); n != 2 {
+		t.Fatalf("got %d messages", n)
+	}
+}
+
+func TestRequireTLS(t *testing.T) {
+	e := startWith(t, Config{Domain: "test", MaxMessageBytes: 1 << 20, TLS: tlsConfig(t), RequireTLS: true})
+	in, c := e.newInbox(t, "Strict")
+
+	if err := sendTLS(t, e.addr, c, false, "plain"); err == nil {
+		t.Fatal("plaintext AUTH must be refused when TLS is required")
+	}
+	if err := sendTLS(t, e.addr, c, true, "over tls"); err != nil {
+		t.Fatalf("AUTH after STARTTLS: %v", err)
+	}
+	if msgs := e.list(t, in.ID); len(msgs) != 1 || msgs[0].Subject != "over tls" {
+		t.Fatalf("messages: %+v", msgs)
 	}
 }

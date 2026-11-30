@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -22,8 +23,15 @@ type Config struct {
 	// SMTPDefaultInbox names an inbox that receives unauthenticated mail.
 	// Empty means SMTP AUTH is required.
 	SMTPDefaultInbox string
-	LogLevel         string
-	LogFormat        string
+	// SMTPTLSCert and SMTPTLSKey enable STARTTLS with a certificate from disk.
+	SMTPTLSCert string
+	SMTPTLSKey  string
+	// SMTPTLSSelfSigned enables STARTTLS with a generated certificate.
+	SMTPTLSSelfSigned bool
+	// SMTPRequireTLS rejects AUTH before STARTTLS.
+	SMTPRequireTLS bool
+	LogLevel       string
+	LogFormat      string
 	// SecretKey is read from PIGEONBOX_SECRET_KEY only (never a flag, so it
 	// does not show in process listings). Empty means use <data-dir>/secret.key.
 	SecretKey string
@@ -46,12 +54,31 @@ func Load(name string, args []string, getenv func(string) string, stderr io.Writ
 	str(&c.HTTPAddr, "http-addr", ":8025", "HTTP listen address for UI, API and metrics")
 	str(&c.SMTPAddr, "smtp-addr", ":1025", "SMTP listen address")
 	str(&c.SMTPDefaultInbox, "smtp-default-inbox", "", "inbox name for mail sent without SMTP AUTH (created if missing); empty requires AUTH")
+	var envErrs []error
+	boolean := func(p *bool, name string, def bool, usage string) {
+		if v := getenv(envName(name)); v != "" {
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				envErrs = append(envErrs, fmt.Errorf("%s: invalid boolean %q", envName(name), v))
+			}
+			def = b
+		}
+		fs.BoolVar(p, name, def, fmt.Sprintf("%s (env %s)", usage, envName(name)))
+	}
+
+	str(&c.SMTPTLSCert, "smtp-tls-cert", "", "PEM certificate file for SMTP STARTTLS")
+	str(&c.SMTPTLSKey, "smtp-tls-key", "", "PEM private key file for SMTP STARTTLS")
+	boolean(&c.SMTPTLSSelfSigned, "smtp-tls-self-signed", false, "offer SMTP STARTTLS with a generated self-signed certificate")
+	boolean(&c.SMTPRequireTLS, "smtp-require-tls", false, "reject SMTP AUTH until STARTTLS is done")
 	str(&c.DataDir, "data-dir", "data", "directory for the SQLite database")
 	str(&c.LogLevel, "log-level", "info", "log level: debug, info, warn, error")
 	str(&c.LogFormat, "log-format", "auto", "log format: auto (JSON unless TTY), json, text")
 
 	c.SecretKey = getenv(EnvPrefix + "SECRET_KEY")
 
+	if err := errors.Join(envErrs...); err != nil {
+		return Config{}, nil, err
+	}
 	if err := fs.Parse(args); err != nil {
 		return Config{}, nil, err
 	}
@@ -80,6 +107,15 @@ func (c Config) validate() error {
 	}
 	if c.SMTPAddr == "" {
 		errs = append(errs, errors.New("smtp-addr must not be empty"))
+	}
+	if (c.SMTPTLSCert == "") != (c.SMTPTLSKey == "") {
+		errs = append(errs, errors.New("smtp-tls-cert and smtp-tls-key must be set together"))
+	}
+	if c.SMTPTLSCert != "" && c.SMTPTLSSelfSigned {
+		errs = append(errs, errors.New("smtp-tls-self-signed cannot be combined with smtp-tls-cert"))
+	}
+	if c.SMTPRequireTLS && c.SMTPTLSCert == "" && !c.SMTPTLSSelfSigned {
+		errs = append(errs, errors.New("smtp-require-tls needs smtp-tls-cert/key or smtp-tls-self-signed"))
 	}
 	if c.DataDir == "" {
 		errs = append(errs, errors.New("data-dir must not be empty"))
