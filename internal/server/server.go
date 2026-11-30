@@ -133,7 +133,7 @@ func RunNotify(ctx context.Context, cfg config.Config, version string, log *slog
 	}
 
 	bus := events.New()
-	keeper := &retention.Service{Messages: app.Messages, Blobs: app.Blobs, Limits: app.Limits, Events: bus, Log: log}
+	keeper := &retention.Service{Inboxes: app.Inboxes, Messages: app.Messages, Blobs: app.Blobs, Limits: app.Limits, Events: bus, Log: log}
 	secure := strings.HasPrefix(cfg.BaseURL, "https://")
 	tokens := &auth.Tokens{Store: sqlite.NewTokenStore(app.DB), Users: app.Users.Users}
 	authn := &auth.Authenticator{Mode: auth.Mode(cfg.Auth), Sessions: app.Sessions, Tokens: tokens, SecureCookies: secure}
@@ -149,6 +149,7 @@ func RunNotify(ctx context.Context, cfg config.Config, version string, log *slog
 		log.Info("OIDC login enabled", "issuer", cfg.OIDCIssuer, "redirect_uri", oidcFlow.RedirectURL)
 	}
 	go purgeSessions(ctx, app.Sessions, log)
+	go keeper.Run(ctx, cfg.RetentionInterval)
 
 	var defaultInbox *store.Inbox
 	if name := cfg.SMTPDefaultInbox; name != "" {

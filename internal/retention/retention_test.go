@@ -30,6 +30,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(func() { _ = db.Close() })
 	e := &env{inboxes: sqlite.NewInboxStore(db), bus: events.New(), pruned: map[string]int{}}
 	e.svc = &Service{
+		Inboxes:  e.inboxes,
 		Messages: sqlite.NewMessageStore(db), Blobs: sqlite.NewBlobStore(db),
 		Limits: &limits.Service{Settings: sqlite.NewSettingsStore(db), Cap: 25 << 20},
 		Events: e.bus, Log: slog.New(slog.DiscardHandler),
@@ -118,4 +119,59 @@ func TestManyEvictionsSendOnePrunedEvent(t *testing.T) {
 	if len(sub) != 1 || (<-sub).Kind != events.InboxPruned {
 		t.Fatal("expected a single inbox.pruned event for 25 evictions")
 	}
+}
+
+func TestSweep(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	day := 24 * time.Hour
+
+	a := e.inbox(t, 0) // defaults: 7 days, 1000
+	old := e.add(t, a, now.Add(-8*day))
+	fresh := e.add(t, a, now.Add(-6*day))
+
+	b := e.inbox(t, 2) // count limit lowered after the fact
+	for i := range 4 {
+		e.add(t, b, now.Add(-time.Duration(i)*time.Minute))
+	}
+
+	expired, evicted, err := e.svc.Sweep(ctx, now)
+	if err != nil || expired != 1 || evicted != 2 {
+		t.Fatalf("sweep: expired=%d evicted=%d err=%v", expired, evicted, err)
+	}
+	if _, err := e.svc.Messages.Get(ctx, old.ID); err == nil {
+		t.Fatal("8-day-old message kept")
+	}
+	if _, err := e.svc.Messages.Get(ctx, fresh.ID); err != nil {
+		t.Fatal("6-day-old message deleted")
+	}
+	// Idempotent.
+	if x, y, _ := e.svc.Sweep(ctx, now); x+y != 0 {
+		t.Fatalf("second sweep removed %d", x+y)
+	}
+	if e.pruned[ReasonExpired] != 1 || e.pruned[ReasonEvicted] != 2 {
+		t.Fatalf("metrics hook: %v", e.pruned)
+	}
+}
+
+func TestRunSweepsAtStartup(t *testing.T) {
+	e := newEnv(t)
+	in := e.inbox(t, 0)
+	old := e.add(t, in, time.Now().UTC().Add(-30*24*time.Hour))
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { e.svc.Run(ctx, time.Hour); close(done) }()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if _, err := e.svc.Messages.Get(context.Background(), old.ID); err != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("not swept at startup")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
 }

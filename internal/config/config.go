@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // EnvPrefix is prepended to every flag name to form its environment variable.
@@ -51,6 +52,8 @@ type Config struct {
 	// OIDCClientSecret is read from PIGEONBOX_OIDC_CLIENT_SECRET only.
 	OIDCClientSecret string
 	OIDCScopes       []string
+	// RetentionInterval is how often expired messages are deleted.
+	RetentionInterval time.Duration
 	// AdminEmails are created or promoted to admin at every start; never
 	// demoted (removing an email from the list changes nothing).
 	AdminEmails []string
@@ -121,6 +124,18 @@ func Load(name string, args []string, getenv func(string) string, stderr io.Writ
 	str(&c.OIDCClientID, "oidc-client-id", "", "OpenID Connect client ID")
 	var scopes string
 	str(&scopes, "oidc-scopes", "openid email profile", "space-separated OIDC scopes")
+	dur := func(p *time.Duration, name string, def time.Duration, usage string) {
+		if v := getenv(envName(name)); v != "" {
+			d, err := time.ParseDuration(v)
+			if err != nil {
+				envErrs = append(envErrs, fmt.Errorf("%s: invalid duration %q", envName(name), v))
+			} else {
+				def = d
+			}
+		}
+		fs.DurationVar(p, name, def, fmt.Sprintf("%s (env %s)", usage, envName(name)))
+	}
+	dur(&c.RetentionInterval, "retention-interval", 5*time.Minute, "how often expired and excess messages are deleted, e.g. 5m")
 	var adminEmails string
 	str(&adminEmails, "admin-emails", "", "comma-separated emails created or promoted to admin at start (never demoted)")
 
@@ -177,6 +192,9 @@ func (c Config) validate() error {
 	}
 	if c.Auth != "none" && c.Auth != "oidc" {
 		errs = append(errs, fmt.Errorf("invalid auth %q (want oidc or none)", c.Auth))
+	}
+	if c.RetentionInterval < 10*time.Second {
+		errs = append(errs, errors.New("retention-interval must be at least 10s"))
 	}
 	if c.SMTPMaxMessageBytes <= 0 {
 		errs = append(errs, errors.New("smtp-max-message-bytes must be positive"))

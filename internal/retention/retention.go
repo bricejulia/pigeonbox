@@ -25,6 +25,7 @@ const perMessageEvents = 20
 
 // Service prunes inboxes.
 type Service struct {
+	Inboxes  store.InboxStore
 	Messages store.MessageStore
 	Blobs    store.BlobStore
 	Limits   *limits.Service
@@ -70,4 +71,53 @@ func (s *Service) prune(ctx context.Context, inboxID string, keep int, olderThan
 	}
 	s.Log.DebugContext(ctx, "retention: pruned", "inbox", inboxID, "reason", reason, "count", len(deleted))
 	return len(deleted), nil
+}
+
+// Sweep applies both rules to every inbox: messages older than the TTL are
+// expired, then any excess over the max count is evicted (e.g. after the
+// limit was lowered). Idempotent.
+func (s *Service) Sweep(ctx context.Context, now time.Time) (expired, evicted int, err error) {
+	all, err := s.Inboxes.List(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	for i := range all {
+		in := &all[i]
+		l, err := s.Limits.Effective(ctx, in)
+		if err != nil {
+			return expired, evicted, err
+		}
+		n, err := s.prune(ctx, in.ID, 0, now.Add(-l.TTL), ReasonExpired)
+		if err != nil {
+			return expired, evicted, err
+		}
+		expired += n
+		if n, err = s.prune(ctx, in.ID, l.MaxMessages, time.Time{}, ReasonEvicted); err != nil {
+			return expired, evicted, err
+		}
+		evicted += n
+	}
+	return expired, evicted, nil
+}
+
+// Run sweeps at once, then every interval until ctx is done. Errors are
+// logged and retried at the next tick.
+func (s *Service) Run(ctx context.Context, interval time.Duration) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		start := time.Now()
+		expired, evicted, err := s.Sweep(ctx, start.UTC())
+		switch {
+		case err != nil && ctx.Err() == nil:
+			s.Log.ErrorContext(ctx, "retention sweep", "err", err)
+		case expired+evicted > 0:
+			s.Log.InfoContext(ctx, "retention sweep", "expired", expired, "evicted", evicted, "took", time.Since(start))
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
