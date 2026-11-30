@@ -36,7 +36,7 @@
 		{#each inboxes.list as inbox (inbox.id)}
 			{@const active = page.params.inboxId === inbox.id}
 			<a
-				href={resolve('/inboxes/[inboxId]', { inboxId: inbox.id })}
+				href={resolve('/inboxes/[inboxId]/(mail)', { inboxId: inbox.id })}
 				aria-current={active ? 'page' : undefined}
 				aria-label="{inbox.name}{inbox.unreadCount ? `, ${inbox.unreadCount} unread` : ''}"
 				title={inbox.name}

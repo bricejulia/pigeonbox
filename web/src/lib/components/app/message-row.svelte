@@ -8,7 +8,7 @@
 </script>
 
 <a
-	href={resolve('/inboxes/[inboxId]/[messageId]', {
+	href={resolve('/inboxes/[inboxId]/(mail)/[messageId]', {
 		inboxId: message.inboxId,
 		messageId: message.id
 	})}
