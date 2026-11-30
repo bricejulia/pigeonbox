@@ -17,6 +17,7 @@ import (
 	"github.com/bricejulia/pigeonbox/internal/config"
 	"github.com/bricejulia/pigeonbox/internal/events"
 	"github.com/bricejulia/pigeonbox/internal/inbox"
+	"github.com/bricejulia/pigeonbox/internal/limits"
 	"github.com/bricejulia/pigeonbox/internal/secret"
 	"github.com/bricejulia/pigeonbox/internal/smtp"
 	"github.com/bricejulia/pigeonbox/internal/store"
@@ -40,6 +41,7 @@ type App struct {
 	Sessions *auth.Sessions
 	Box      *secret.Box
 	Grants   *sqlite.GrantStore
+	Limits   *limits.Service
 }
 
 // Open opens the database and secret key in cfg.DataDir.
@@ -73,6 +75,7 @@ func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error
 		Sessions: &auth.Sessions{Store: sessionStore, Users: userStore},
 		Box:      box,
 		Grants:   sqlite.NewGrantStore(db),
+		Limits:   &limits.Service{Settings: sqlite.NewSettingsStore(db), Cap: cfg.SMTPMaxMessageBytes},
 	}, nil
 }
 
@@ -175,6 +178,7 @@ func RunNotify(ctx context.Context, cfg config.Config, version string, log *slog
 			Users:        app.Users.Users,
 			InboxService: app.Inbox,
 			SMTP:         smtpInfo,
+			Limits:       app.Limits,
 			Log:          log,
 			Events:       bus,
 			Auth:         authn,
@@ -191,6 +195,10 @@ func RunNotify(ctx context.Context, cfg config.Config, version string, log *slog
 		Creds:        app.Inbox,
 		Log:          log,
 		DefaultInbox: defaultInbox,
+		MaxBytes: func(ctx context.Context, in *store.Inbox) (int64, error) {
+			v, err := app.Limits.Effective(ctx, in)
+			return v.MaxMessageBytes, err
+		},
 		OnMessage: func(m *store.Message) {
 			bus.Publish(events.Event{Kind: events.MessageCreated, InboxID: m.InboxID, MessageID: m.ID, Message: m})
 		},
