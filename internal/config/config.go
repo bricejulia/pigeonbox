@@ -17,17 +17,20 @@ const EnvPrefix = "PIGEONBOX_"
 // Config holds the runtime configuration for the serve command.
 type Config struct {
 	HTTPAddr  string
+	SMTPAddr  string
 	DataDir   string
 	LogLevel  string
 	LogFormat string
+	// SecretKey is read from PIGEONBOX_SECRET_KEY only (never a flag, so it
+	// does not show in process listings). Empty means use <data-dir>/secret.key.
+	SecretKey string
 }
 
 // Load parses args (without the program and subcommand name) on top of
-// environment variables read through getenv.
-func Load(args []string, getenv func(string) string, stderr io.Writer) (Config, error) {
-	var c Config
-
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+// environment variables read through getenv. Positional arguments after the
+// flags are returned in rest.
+func Load(name string, args []string, getenv func(string) string, stderr io.Writer) (c Config, rest []string, err error) {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
 	str := func(p *string, name, def, usage string) {
@@ -38,22 +41,22 @@ func Load(args []string, getenv func(string) string, stderr io.Writer) (Config, 
 	}
 
 	str(&c.HTTPAddr, "http-addr", ":8025", "HTTP listen address for UI, API and metrics")
+	str(&c.SMTPAddr, "smtp-addr", ":1025", "SMTP listen address")
 	str(&c.DataDir, "data-dir", "data", "directory for the SQLite database")
 	str(&c.LogLevel, "log-level", "info", "log level: debug, info, warn, error")
 	str(&c.LogFormat, "log-format", "auto", "log format: auto (JSON unless TTY), json, text")
 
+	c.SecretKey = getenv(EnvPrefix + "SECRET_KEY")
+
 	if err := fs.Parse(args); err != nil {
-		return Config{}, err
+		return Config{}, nil, err
 	}
-	if fs.NArg() > 0 {
-		return Config{}, fmt.Errorf("unexpected arguments: %v", fs.Args())
-	}
-	return c, c.validate()
+	return c, fs.Args(), c.validate()
 }
 
 // LoadFromOS is Load with the process environment.
-func LoadFromOS(args []string) (Config, error) {
-	return Load(args, os.Getenv, os.Stderr)
+func LoadFromOS(name string, args []string) (Config, []string, error) {
+	return Load(name, args, os.Getenv, os.Stderr)
 }
 
 func (c Config) validate() error {
@@ -70,6 +73,9 @@ func (c Config) validate() error {
 	}
 	if c.HTTPAddr == "" {
 		errs = append(errs, errors.New("http-addr must not be empty"))
+	}
+	if c.SMTPAddr == "" {
+		errs = append(errs, errors.New("smtp-addr must not be empty"))
 	}
 	if c.DataDir == "" {
 		errs = append(errs, errors.New("data-dir must not be empty"))

@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,9 +24,10 @@ var version = "dev"
 const usage = `pigeonbox — self-hosted email sandbox
 
 Usage:
-  pigeonbox serve [flags]   start the server (run "pigeonbox serve -h" for flags)
-  pigeonbox openapi         print the OpenAPI spec as JSON
-  pigeonbox version         print the version
+  pigeonbox serve [flags]                start the server (run "pigeonbox serve -h" for flags)
+  pigeonbox inbox create [flags] <name>  create an inbox and print its SMTP credentials
+  pigeonbox openapi                      print the OpenAPI spec as JSON
+  pigeonbox version                      print the version
 `
 
 func main() {
@@ -42,6 +44,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 	switch args[0] {
 	case "serve":
 		return serve(args[1:])
+	case "inbox":
+		return inboxCmd(args[1:], stdout)
 	case "openapi":
 		return writeOpenAPI(stdout)
 	case "version":
@@ -57,9 +61,12 @@ func run(args []string, stdout, stderr io.Writer) error {
 }
 
 func serve(args []string) error {
-	cfg, err := config.LoadFromOS(args)
+	cfg, rest, err := config.LoadFromOS("serve", args)
 	if err != nil {
 		return err
+	}
+	if len(rest) > 0 {
+		return fmt.Errorf("unexpected arguments: %v", rest)
 	}
 	log := logging.New(os.Stderr, cfg.LogLevel, cfg.LogFormat)
 	log.Info("starting pigeonbox", "version", version)
@@ -67,6 +74,35 @@ func serve(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return server.Run(ctx, cfg, version, log)
+}
+
+func inboxCmd(args []string, stdout io.Writer) error {
+	if len(args) == 0 || args[0] != "create" {
+		return errors.New(`usage: pigeonbox inbox create [flags] <name>`)
+	}
+	cfg, rest, err := config.LoadFromOS("inbox create", args[1:])
+	if err != nil {
+		return err
+	}
+	if len(rest) != 1 {
+		return errors.New(`usage: pigeonbox inbox create [flags] <name>`)
+	}
+	log := logging.New(os.Stderr, cfg.LogLevel, cfg.LogFormat)
+
+	ctx := context.Background()
+	app, err := server.Open(ctx, cfg, log)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = app.Close() }()
+
+	in, creds, err := app.Inbox.Create(ctx, rest[0])
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "Inbox:    %s (%s)\nSMTP:     %s\nUsername: %s\nPassword: %s\n",
+		in.Name, in.ID, cfg.SMTPAddr, creds.Username, creds.Password)
+	return err
 }
 
 func writeOpenAPI(w io.Writer) error {
