@@ -122,6 +122,47 @@
 				"required": ["name", "value"],
 				"type": "object"
 			},
+			"InboxList": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/InboxList.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"inboxes": {
+						"items": {
+							"$ref": "#/components/schemas/InboxSummary"
+						},
+						"type": ["array", "null"]
+					}
+				},
+				"required": ["inboxes"],
+				"type": "object"
+			},
+			"InboxSummary": {
+				"additionalProperties": false,
+				"properties": {
+					"createdAt": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"unreadCount": {
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": ["id", "name", "unreadCount", "createdAt"],
+				"type": "object"
+			},
 			"MessageDetail": {
 				"additionalProperties": false,
 				"properties": {
@@ -351,6 +392,23 @@
 				],
 				"type": "object"
 			},
+			"SetReadInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/SetReadInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"isRead": {
+						"type": "boolean"
+					}
+				},
+				"required": ["isRead"],
+				"type": "object"
+			},
 			"Version": {
 				"additionalProperties": false,
 				"properties": {
@@ -379,7 +437,66 @@
 	},
 	"openapi": "3.1.0",
 	"paths": {
+		"/api/v1/inboxes": {
+			"get": {
+				"operationId": "list-inboxes",
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/InboxList"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"summary": "List inboxes with unread counts",
+				"tags": ["Inboxes"]
+			}
+		},
 		"/api/v1/inboxes/{inboxId}/messages": {
+			"delete": {
+				"operationId": "delete-inbox-messages",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "inboxId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "No Content"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"summary": "Delete every message of an inbox",
+				"tags": ["Messages"]
+			},
 			"get": {
 				"operationId": "list-messages",
 				"parameters": [
@@ -462,7 +579,38 @@
 			}
 		},
 		"/api/v1/messages/{id}": {
+			"delete": {
+				"operationId": "delete-message",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "No Content"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"summary": "Delete a message",
+				"tags": ["Messages"]
+			},
 			"get": {
+				"description": "Opening a message marks it read unless mark_read=false.",
 				"operationId": "get-message",
 				"parameters": [
 					{
@@ -471,6 +619,17 @@
 						"required": true,
 						"schema": {
 							"type": "string"
+						}
+					},
+					{
+						"description": "Mark the message read (shared state); pass false to peek",
+						"explode": false,
+						"in": "query",
+						"name": "mark_read",
+						"schema": {
+							"default": true,
+							"description": "Mark the message read (shared state); pass false to peek",
+							"type": "boolean"
 						}
 					}
 				],
@@ -665,6 +824,49 @@
 					}
 				},
 				"summary": "Download the raw .eml source",
+				"tags": ["Messages"]
+			}
+		},
+		"/api/v1/messages/{id}/read": {
+			"put": {
+				"description": "Read state is shared by every user of the inbox.",
+				"operationId": "set-message-read",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SetReadInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "No Content"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"summary": "Mark a message read or unread",
 				"tags": ["Messages"]
 			}
 		},

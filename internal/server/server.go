@@ -102,6 +102,7 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 			Inboxes:   app.Inboxes,
 			Messages:  app.Messages,
 			Blobs:     app.Blobs,
+			Log:       log,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
