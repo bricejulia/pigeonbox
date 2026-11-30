@@ -2,6 +2,7 @@
 	import './layout.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import { ModeWatcher } from 'mode-watcher';
+	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import AppSidebar from '#lib/components/app/app-sidebar.svelte';
 	import LoginScreen from '#lib/components/app/login-screen.svelte';
 	import DevBanner from '#lib/components/app/dev-banner.svelte';
@@ -25,6 +26,7 @@
 </svelte:head>
 
 <ModeWatcher />
+<Toaster richColors position="bottom-right" />
 {#if session.status === 'anonymous'}
 	<LoginScreen />
 {:else if session.status === 'error'}

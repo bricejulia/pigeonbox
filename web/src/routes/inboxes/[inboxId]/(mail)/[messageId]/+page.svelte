@@ -48,11 +48,11 @@
 			const gone =
 				(name === 'message.deleted' && (data as { id: string }).id === id) ||
 				(name === 'inbox.cleared' && (data as { inboxId: string }).inboxId === inboxId);
-			if (gone) void goto(resolve('/inboxes/[inboxId]', { inboxId }));
+			if (gone) void goto(resolve('/inboxes/[inboxId]/(mail)', { inboxId }));
 		})
 	);
 
-	const back = $derived(resolve('/inboxes/[inboxId]', { inboxId }));
+	const back = $derived(resolve('/inboxes/[inboxId]/(mail)', { inboxId }));
 
 	async function markUnread() {
 		await api.PUT('/api/v1/messages/{id}/read', {

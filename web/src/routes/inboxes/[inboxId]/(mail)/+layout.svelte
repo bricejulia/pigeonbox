@@ -5,6 +5,7 @@
 	import Search from '@lucide/svelte/icons/search';
 	import Paperclip from '@lucide/svelte/icons/paperclip';
 	import Trash from '@lucide/svelte/icons/trash-2';
+	import Settings from '@lucide/svelte/icons/settings';
 	import { api } from '#lib/api/client.js';
 	import { inboxes } from '#lib/stores/inboxes.svelte.js';
 	import { MessageList } from '#lib/stores/messages.svelte.js';
@@ -49,7 +50,7 @@
 	$effect(() => list.follow());
 
 	function open(id: string) {
-		void goto(resolve('/inboxes/[inboxId]/[messageId]', { inboxId, messageId: id }), {
+		void goto(resolve('/inboxes/[inboxId]/(mail)/[messageId]', { inboxId, messageId: id }), {
 			reset: false
 		});
 	}
@@ -75,7 +76,7 @@
 			return;
 		}
 		if (e.key === 'Escape' && selectedId) {
-			void goto(resolve('/inboxes/[inboxId]', { inboxId }));
+			void goto(resolve('/inboxes/[inboxId]/(mail)', { inboxId }));
 			return;
 		}
 		const step = { j: 1, ArrowDown: 1, k: -1, ArrowUp: -1 }[e.key];
@@ -99,7 +100,7 @@
 	async function clearInbox() {
 		if (!inbox || !confirm(`Delete every message in “${inbox.name}”?`)) return;
 		await api.DELETE('/api/v1/inboxes/{inboxId}/messages', { params: { path: { inboxId } } });
-		if (selectedId) void goto(resolve('/inboxes/[inboxId]', { inboxId }));
+		if (selectedId) void goto(resolve('/inboxes/[inboxId]/(mail)', { inboxId }));
 	}
 </script>
 
@@ -113,10 +114,22 @@
 	<header class="flex h-12 items-center gap-3 border-b px-4">
 		<h1 class="truncate font-semibold">{inbox?.name ?? ''}</h1>
 		<LiveIndicator />
+		{#if inbox?.role === 'manager'}
+			<Button
+				href={resolve('/inboxes/[inboxId]/settings', { inboxId })}
+				variant="ghost"
+				size="icon-sm"
+				class="ml-auto text-muted-foreground"
+				aria-label="Inbox settings"
+				title="Inbox settings"
+			>
+				<Settings class="size-4" />
+			</Button>
+		{/if}
 		<Button
 			variant="ghost"
 			size="icon-sm"
-			class="ml-auto text-muted-foreground"
+			class={['text-muted-foreground', inbox?.role !== 'manager' && 'ml-auto']}
 			onclick={clearInbox}
 			disabled={list.items.length === 0}
 			aria-label="Delete all messages"
