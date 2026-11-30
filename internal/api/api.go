@@ -29,6 +29,7 @@ type Deps struct {
 	Messages  store.MessageStore
 	Blobs     store.BlobStore
 	Grants    store.GrantStore
+	Users     store.UserStore
 	Log       *slog.Logger
 	// Auth resolves callers. Nil means every non-public operation is refused.
 	Auth *auth.Authenticator
@@ -70,6 +71,7 @@ func New(mux *http.ServeMux, d Deps) huma.API {
 	registerEvents(a, d)
 	registerAuth(a, d)
 	registerLogin(a, d)
+	registerMembers(a, d)
 	documentSecurity(a)
 	return a
 }

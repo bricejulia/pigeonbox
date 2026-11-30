@@ -137,6 +137,7 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 			Messages:  app.Messages,
 			Blobs:     app.Blobs,
 			Grants:    app.Grants,
+			Users:     app.Users.Users,
 			Log:       log,
 			Events:    bus,
 			Auth:      authn,
