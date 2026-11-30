@@ -1,6 +1,19 @@
 {
 	"components": {
 		"schemas": {
+			"Address": {
+				"additionalProperties": false,
+				"properties": {
+					"address": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					}
+				},
+				"required": ["address"],
+				"type": "object"
+			},
 			"ErrorDetail": {
 				"additionalProperties": false,
 				"properties": {
@@ -67,6 +80,105 @@
 				},
 				"type": "object"
 			},
+			"MessageList": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/MessageList.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"messages": {
+						"items": {
+							"$ref": "#/components/schemas/MessageSummary"
+						},
+						"type": ["array", "null"]
+					},
+					"nextCursor": {
+						"description": "Pass as cursor to get the next page; absent on the last page",
+						"type": "string"
+					}
+				},
+				"required": ["messages"],
+				"type": "object"
+			},
+			"MessageSummary": {
+				"additionalProperties": false,
+				"properties": {
+					"bcc": {
+						"description": "Envelope recipients absent from To and Cc",
+						"items": {
+							"$ref": "#/components/schemas/Address"
+						},
+						"type": ["array", "null"]
+					},
+					"cc": {
+						"items": {
+							"$ref": "#/components/schemas/Address"
+						},
+						"type": ["array", "null"]
+					},
+					"from": {
+						"items": {
+							"$ref": "#/components/schemas/Address"
+						},
+						"type": ["array", "null"]
+					},
+					"hasAttachments": {
+						"description": "True when a non-inline attachment is present",
+						"type": "boolean"
+					},
+					"id": {
+						"description": "Message ID (UUIDv7)",
+						"type": "string"
+					},
+					"inboxId": {
+						"type": "string"
+					},
+					"isRead": {
+						"type": "boolean"
+					},
+					"receivedAt": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"sentAt": {
+						"description": "Date header, when parseable",
+						"format": "date-time",
+						"type": "string"
+					},
+					"size": {
+						"description": "Raw size in bytes",
+						"format": "int64",
+						"type": "integer"
+					},
+					"subject": {
+						"type": "string"
+					},
+					"to": {
+						"items": {
+							"$ref": "#/components/schemas/Address"
+						},
+						"type": ["array", "null"]
+					}
+				},
+				"required": [
+					"id",
+					"inboxId",
+					"subject",
+					"from",
+					"to",
+					"cc",
+					"bcc",
+					"size",
+					"hasAttachments",
+					"isRead",
+					"receivedAt"
+				],
+				"type": "object"
+			},
 			"Version": {
 				"additionalProperties": false,
 				"properties": {
@@ -95,6 +207,88 @@
 	},
 	"openapi": "3.1.0",
 	"paths": {
+		"/api/v1/inboxes/{inboxId}/messages": {
+			"get": {
+				"operationId": "list-messages",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "inboxId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"description": "Case-insensitive substring of subject, from, to or cc",
+						"explode": false,
+						"in": "query",
+						"name": "search",
+						"schema": {
+							"description": "Case-insensitive substring of subject, from, to or cc",
+							"maxLength": 200,
+							"type": "string"
+						}
+					},
+					{
+						"description": "Filter on non-inline attachments",
+						"explode": false,
+						"in": "query",
+						"name": "has_attachments",
+						"schema": {
+							"description": "Filter on non-inline attachments",
+							"enum": ["true", "false"],
+							"type": "string"
+						}
+					},
+					{
+						"explode": false,
+						"in": "query",
+						"name": "limit",
+						"schema": {
+							"default": 50,
+							"format": "int64",
+							"maximum": 200,
+							"minimum": 1,
+							"type": "integer"
+						}
+					},
+					{
+						"explode": false,
+						"in": "query",
+						"name": "cursor",
+						"schema": {
+							"maxLength": 200,
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MessageList"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"summary": "List messages of an inbox",
+				"tags": ["Messages"]
+			}
+		},
 		"/api/v1/version": {
 			"get": {
 				"operationId": "get-version",
