@@ -104,3 +104,22 @@ func TestParseGarbage(t *testing.T) {
 		t.Fatalf("garbage should give empty fields + warning: %+v", p)
 	}
 }
+
+func TestHeadersOrderAndDecoding(t *testing.T) {
+	raw := []byte("X-B: second\r\nSubject: =?ISO-8859-1?Q?caf=E9?=\r\nX-Folded: one\r\n\ttwo\r\nbogus line\r\nX-B: again\r\n\r\nBody: not a header\r\n")
+	got := Headers(raw)
+	want := []Header{{"X-B", "second"}, {"Subject", "café"}, {"X-Folded", "one two"}, {"X-B", "again"}}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("header %d: %+v want %+v", i, got[i], want[i])
+		}
+	}
+
+	h := Headers(fixture(t, "tickets.eml"))
+	if h[0].Name != "From" || h[3].Value != "Vos billets pour Jazz à Vienne 🎷" {
+		t.Fatalf("tickets headers: %+v", h[:4])
+	}
+}

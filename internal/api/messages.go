@@ -31,24 +31,16 @@ func summary(m *store.Message) MessageSummary {
 		ID:             m.ID,
 		InboxID:        m.InboxID,
 		Subject:        m.Subject,
-		From:           addrs(m.From),
-		To:             addrs(m.To),
-		Cc:             addrs(m.Cc),
-		Bcc:            addrs(m.Bcc),
+		From:           nonNil(m.From),
+		To:             nonNil(m.To),
+		Cc:             nonNil(m.Cc),
+		Bcc:            nonNil(m.Bcc),
 		Size:           m.Size,
 		HasAttachments: m.HasAttachments,
 		IsRead:         m.IsRead,
 		SentAt:         m.SentAt,
 		ReceivedAt:     m.ReceivedAt,
 	}
-}
-
-// addrs keeps JSON arrays non-null.
-func addrs(a []store.Address) []store.Address {
-	if a == nil {
-		return []store.Address{}
-	}
-	return a
 }
 
 // MessageList is one page of messages, newest first.

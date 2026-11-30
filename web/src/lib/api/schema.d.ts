@@ -21,6 +21,23 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/messages/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Get a message with headers and attachment list */
+		get: operations['get-message'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/version': {
 		parameters: {
 			query?: never;
@@ -45,6 +62,20 @@ export interface components {
 		Address: {
 			address: string;
 			name?: string;
+		};
+		AttachmentInfo: {
+			/** @description Content-ID without angle brackets, referenced as cid: in HTML */
+			contentId?: string;
+			contentType: string;
+			filename: string;
+			id: string;
+			/** @description Inline part (e.g. embedded image) rather than an attachment */
+			inline: boolean;
+			/**
+			 * Format: int64
+			 * @description Decoded size in bytes
+			 */
+			size: number;
 		};
 		ErrorDetail: {
 			/** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
@@ -92,6 +123,55 @@ export interface components {
 			 * @example https://example.com/errors/example
 			 */
 			type: string;
+		};
+		Header: {
+			name: string;
+			value: string;
+		};
+		MessageDetail: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/MessageDetail.json
+			 */
+			readonly $schema?: string;
+			attachments: components['schemas']['AttachmentInfo'][] | null;
+			/** @description Envelope recipients absent from To and Cc */
+			bcc: components['schemas']['Address'][] | null;
+			cc: components['schemas']['Address'][] | null;
+			/** @description SMTP MAIL FROM */
+			envelopeFrom: string;
+			/** @description SMTP RCPT TO */
+			envelopeRcpt: string[] | null;
+			from: components['schemas']['Address'][] | null;
+			/** @description True when a non-inline attachment is present */
+			hasAttachments: boolean;
+			hasHtml: boolean;
+			hasText: boolean;
+			/** @description Top-level headers in original order */
+			headers: components['schemas']['Header'][] | null;
+			/** @description Message ID (UUIDv7) */
+			id: string;
+			inboxId: string;
+			isRead: boolean;
+			/** @description Message-ID header */
+			messageId?: string;
+			/** Format: date-time */
+			receivedAt: string;
+			/**
+			 * Format: date-time
+			 * @description Date header, when parseable
+			 */
+			sentAt?: string;
+			/**
+			 * Format: int64
+			 * @description Raw size in bytes
+			 */
+			size: number;
+			subject: string;
+			to: components['schemas']['Address'][] | null;
+			/** @description Recoverable parse problems */
+			warnings: string[] | null;
 		};
 		MessageList: {
 			/**
@@ -177,6 +257,37 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['MessageList'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'get-message': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['MessageDetail'];
 				};
 			};
 			/** @description Error */

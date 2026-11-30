@@ -43,6 +43,7 @@ func New(mux *http.ServeMux, d Deps) huma.API {
 	registerHealth(a, d)
 	registerMeta(a, d)
 	registerMessages(a, d)
+	registerMessageDetail(a, d)
 	return a
 }
 
