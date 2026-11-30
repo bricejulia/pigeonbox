@@ -6,6 +6,8 @@
 	import { inboxes } from '#lib/stores/inboxes.svelte.js';
 	import ThemeToggle from '#lib/components/theme-toggle.svelte';
 	import UserMenu from './user-menu.svelte';
+	import UsersIcon from '@lucide/svelte/icons/users';
+	import { session } from '#lib/stores/session.svelte.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 </script>
 
@@ -64,6 +66,29 @@
 			</a>
 		{/each}
 	</nav>
+
+	{#if session.isAdmin}
+		<div
+			class="px-3 pt-2 pb-1 text-[11px] font-medium tracking-wider text-muted-foreground uppercase max-md:sr-only"
+		>
+			Admin
+		</div>
+		<nav class="space-y-0.5 px-2 pb-2" aria-label="Admin">
+			<a
+				href={resolve('/users')}
+				aria-current={page.route.id === '/users' ? 'page' : undefined}
+				title="Users"
+				class={[
+					'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-sidebar-accent max-md:justify-center',
+					page.route.id === '/users' &&
+						'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+				]}
+			>
+				<UsersIcon class="size-4 shrink-0 text-muted-foreground" />
+				<span class="max-md:hidden">Users</span>
+			</a>
+		</nav>
+	{/if}
 
 	<div class="flex items-center gap-1 border-t p-2 max-md:flex-col">
 		<UserMenu />
