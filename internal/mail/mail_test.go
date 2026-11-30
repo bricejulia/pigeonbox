@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -121,5 +122,18 @@ func TestHeadersOrderAndDecoding(t *testing.T) {
 	h := Headers(fixture(t, "tickets.eml"))
 	if h[0].Name != "From" || h[3].Value != "Vos billets pour Jazz à Vienne 🎷" {
 		t.Fatalf("tickets headers: %+v", h[:4])
+	}
+}
+
+func TestHTMLWithInlineParts(t *testing.T) {
+	html, ok := HTMLWithInlineParts(fixture(t, "tickets.eml"))
+	if !ok {
+		t.Fatal("tickets has HTML")
+	}
+	if strings.Contains(html, "cid:") || !strings.Contains(html, `src="data:image/png;base64,`) {
+		t.Fatalf("cid not resolved: %s", html)
+	}
+	if _, ok := HTMLWithInlineParts(fixture(t, "plain.eml")); ok {
+		t.Fatal("plain has no HTML")
 	}
 }
