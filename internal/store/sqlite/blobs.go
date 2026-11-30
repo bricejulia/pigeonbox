@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"time"
 
 	"github.com/klauspost/compress/zstd"
@@ -68,11 +67,7 @@ func (s *BlobStore) Delete(ctx context.Context, keys ...string) error {
 	if len(keys) == 0 {
 		return nil
 	}
-	args := make([]any, len(keys))
-	for i, k := range keys {
-		args[i] = k
-	}
-	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(keys)), ",")
-	_, err := s.db.Write.ExecContext(ctx, `DELETE FROM blobs WHERE key IN (`+placeholders+`)`, args...) //nolint:gosec // only placeholders are concatenated
+	in, args := inList(keys)
+	_, err := s.db.Write.ExecContext(ctx, `DELETE FROM blobs WHERE key IN `+in, args...) //nolint:gosec // inList only emits placeholders
 	return err
 }

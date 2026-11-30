@@ -13,6 +13,12 @@ import (
 // ErrNotFound is returned when a requested record does not exist.
 var ErrNotFound = errors.New("not found")
 
+// ErrConflict is returned when a write violates a uniqueness constraint.
+var ErrConflict = errors.New("conflict")
+
+// ErrInvalid is returned for malformed input such as a bad page cursor.
+var ErrInvalid = errors.New("invalid input")
+
 // BlobStore holds raw message sources (.eml) by key.
 type BlobStore interface {
 	// Put stores the content of r under key, replacing any existing blob.
