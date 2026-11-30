@@ -511,28 +511,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
-		APIToken: {
-			/** Format: date-time */
-			createdAt: string;
-			/** Format: date-time */
-			expiresAt?: string;
-			id: string;
-			/** @description Empty: every inbox the owner can access */
-			inboxIds: string[] | null;
-			/** Format: date-time */
-			lastUsedAt?: string;
-			name: string;
-			readOnly: boolean;
-		};
-		APITokenList: {
-			/**
-			 * Format: uri
-			 * @description A URL to the JSON Schema for this object.
-			 * @example https://example.com/api/schemas/APITokenList.json
-			 */
-			readonly $schema?: string;
-			tokens: components['schemas']['APIToken'][] | null;
-		};
 		AddMemberInputBody: {
 			/**
 			 * Format: uri
@@ -612,11 +590,11 @@ export interface components {
 			 */
 			role: 'admin' | 'member';
 		};
-		CreatedAPIToken: {
+		CreatedToken: {
 			/**
 			 * Format: uri
 			 * @description A URL to the JSON Schema for this object.
-			 * @example https://example.com/api/schemas/CreatedAPIToken.json
+			 * @example https://example.com/api/schemas/CreatedToken.json
 			 */
 			readonly $schema?: string;
 			/** Format: date-time */
@@ -1011,6 +989,28 @@ export interface components {
 		StreamReady: {
 			/** Format: date-time */
 			serverTime: string;
+		};
+		Token: {
+			/** Format: date-time */
+			createdAt: string;
+			/** Format: date-time */
+			expiresAt?: string;
+			id: string;
+			/** @description Empty: every inbox the owner can access */
+			inboxIds: string[] | null;
+			/** Format: date-time */
+			lastUsedAt?: string;
+			name: string;
+			readOnly: boolean;
+		};
+		TokenList: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/TokenList.json
+			 */
+			readonly $schema?: string;
+			tokens: components['schemas']['Token'][] | null;
 		};
 		UpdateUserInputBody: {
 			/**
@@ -2103,7 +2103,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					'application/json': components['schemas']['APITokenList'];
+					'application/json': components['schemas']['TokenList'];
 				};
 			};
 			/** @description Error */
@@ -2137,7 +2137,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					'application/json': components['schemas']['CreatedAPIToken'];
+					'application/json': components['schemas']['CreatedToken'];
 				};
 			};
 			/** @description Error */
