@@ -12,6 +12,7 @@ import (
 
 	"github.com/bricejulia/pigeonbox/internal/auth"
 	"github.com/bricejulia/pigeonbox/internal/events"
+	"github.com/bricejulia/pigeonbox/internal/inbox"
 	"github.com/bricejulia/pigeonbox/internal/store"
 )
 
@@ -30,7 +31,9 @@ type Deps struct {
 	Blobs     store.BlobStore
 	Grants    store.GrantStore
 	Users     store.UserStore
-	Log       *slog.Logger
+	// InboxService creates inboxes with SMTP credentials.
+	InboxService *inbox.Service
+	Log          *slog.Logger
 	// Auth resolves callers. Nil means every non-public operation is refused.
 	Auth *auth.Authenticator
 	// OIDC runs the login flow; nil when auth is disabled.
@@ -68,6 +71,7 @@ func New(mux *http.ServeMux, d Deps) huma.API {
 	registerMessageDownloads(a, d)
 	registerMessageManagement(a, d)
 	registerInboxes(a, d)
+	registerInboxCRUD(a, d)
 	registerEvents(a, d)
 	registerAuth(a, d)
 	registerLogin(a, d)

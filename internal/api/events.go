@@ -63,6 +63,8 @@ func toSSE(e events.Event) any {
 		return MessageReadEvent{ID: e.MessageID, InboxID: e.InboxID, IsRead: e.IsRead}
 	case events.InboxCleared:
 		return InboxClearedEvent{InboxID: e.InboxID}
+	case events.InboxChanged:
+		return InboxChangedEvent{InboxID: e.InboxID, Deleted: e.Deleted}
 	}
 	return nil
 }
@@ -82,6 +84,7 @@ func registerEvents(a huma.API, d Deps) {
 		string(events.MessageDeleted): MessageDeletedEvent{},
 		string(events.MessageRead):    MessageReadEvent{},
 		string(events.InboxCleared):   InboxClearedEvent{},
+		string(events.InboxChanged):   InboxChangedEvent{},
 	}, func(ctx context.Context, in *eventsInput, send sse.Sender) {
 		// Access is fixed for the life of the stream; an AccessChanged event
 		// for this user ends it so the client reconnects with fresh access.

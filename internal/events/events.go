@@ -20,6 +20,8 @@ const (
 	MessageDeleted Kind = "message.deleted"
 	MessageRead    Kind = "message.read"
 	InboxCleared   Kind = "inbox.cleared"
+	// InboxChanged means an inbox was created, renamed or deleted.
+	InboxChanged Kind = "inbox.changed"
 	// AccessChanged means UserID's grants or global role changed: their
 	// streams close so clients reconnect with fresh access.
 	AccessChanged Kind = "access.changed"
@@ -36,6 +38,8 @@ type Event struct {
 	IsRead bool
 	// UserID is set for AccessChanged.
 	UserID string
+	// Deleted is set for InboxChanged when the inbox was deleted.
+	Deleted bool
 }
 
 // SubscriberBuffer is how many events a subscriber may lag behind before it

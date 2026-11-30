@@ -114,11 +114,37 @@ export interface paths {
 		/** List the caller's inboxes with unread counts */
 		get: operations['list-inboxes'];
 		put?: never;
-		post?: never;
+		/**
+		 * Create an inbox
+		 * @description Generates its SMTP credentials (see get-inbox-smtp). Admins only.
+		 */
+		post: operations['create-inbox'];
 		delete?: never;
 		options?: never;
 		head?: never;
 		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/inboxes/{inboxId}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Get an inbox */
+		get: operations['get-inbox'];
+		put?: never;
+		post?: never;
+		/**
+		 * Delete an inbox with all its messages
+		 * @description Admins only. Its SMTP credentials stop working immediately.
+		 */
+		delete: operations['delete-inbox'];
+		options?: never;
+		head?: never;
+		/** Rename an inbox */
+		patch: operations['rename-inbox'];
 		trace?: never;
 	};
 	'/api/v1/inboxes/{inboxId}/members': {
@@ -395,6 +421,15 @@ export interface components {
 			 */
 			size: number;
 		};
+		CreateInboxInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/CreateInboxInputBody.json
+			 */
+			readonly $schema?: string;
+			name: string;
+		};
 		CreateUserInputBody: {
 			/**
 			 * Format: uri
@@ -465,8 +500,33 @@ export interface components {
 			name: string;
 			value: string;
 		};
+		InboxChangedEvent: {
+			deleted?: boolean;
+			inboxId: string;
+		};
 		InboxClearedEvent: {
 			inboxId: string;
+		};
+		InboxDetail: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/InboxDetail.json
+			 */
+			readonly $schema?: string;
+			/** Format: date-time */
+			createdAt: string;
+			id: string;
+			name: string;
+			/**
+			 * @description Caller's role (admins are managers everywhere)
+			 * @enum {string}
+			 */
+			role: 'viewer' | 'manager';
+			/** Format: int64 */
+			unreadCount: number;
+			/** Format: date-time */
+			updatedAt: string;
 		};
 		InboxList: {
 			/**
@@ -634,6 +694,15 @@ export interface components {
 			size: number;
 			subject: string;
 			to: components['schemas']['Address'][] | null;
+		};
+		RenameInboxInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/RenameInboxInputBody.json
+			 */
+			readonly $schema?: string;
+			name: string;
 		};
 		SetMemberInputBody: {
 			/**
@@ -867,6 +936,18 @@ export interface operations {
 				content: {
 					'text/event-stream': (
 						| {
+								data: components['schemas']['InboxChangedEvent'];
+								/**
+								 * @description The event name.
+								 * @constant
+								 */
+								event: 'inbox.changed';
+								/** @description The event ID. */
+								id?: number | string;
+								/** @description The retry time in milliseconds. */
+								retry?: number;
+						  }
+						| {
 								data: components['schemas']['InboxClearedEvent'];
 								/**
 								 * @description The event name.
@@ -956,6 +1037,134 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['InboxList'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'create-inbox': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['CreateInboxInputBody'];
+			};
+		};
+		responses: {
+			/** @description Created */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['InboxDetail'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'get-inbox': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				inboxId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['InboxDetail'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'delete-inbox': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				inboxId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'rename-inbox': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				inboxId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RenameInboxInputBody'];
+			};
+		};
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['InboxDetail'];
 				};
 			};
 			/** @description Error */

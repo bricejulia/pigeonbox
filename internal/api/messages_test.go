@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/bricejulia/pigeonbox/internal/auth"
 	"github.com/bricejulia/pigeonbox/internal/events"
+	"github.com/bricejulia/pigeonbox/internal/inbox"
+	"github.com/bricejulia/pigeonbox/internal/secret"
 	"github.com/bricejulia/pigeonbox/internal/store"
 	"github.com/bricejulia/pigeonbox/internal/store/sqlite"
 )
@@ -40,6 +43,8 @@ func newEnv(t *testing.T) *env {
 		Events:   events.New(),
 		Auth:     &auth.Authenticator{Mode: auth.ModeNone},
 	}
+	box, _ := secret.New(bytes.Repeat([]byte{9}, secret.KeySize))
+	d.InboxService = &inbox.Service{Inboxes: d.Inboxes, Box: box}
 	in := &store.Inbox{Name: "Staging", SMTPUsername: "u1", SMTPPasswordEnc: []byte{1}}
 	if err := d.Inboxes.Create(context.Background(), in); err != nil {
 		t.Fatal(err)
