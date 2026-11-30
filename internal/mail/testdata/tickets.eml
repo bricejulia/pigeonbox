@@ -1,0 +1,39 @@
+From: "Korus Tickets" <noreply@app.test>
+To: Bob <bob@example.com>, alice@example.com
+Cc: ops@acme.test
+Subject: =?UTF-8?Q?Vos_billets_pour_Jazz_=C3=A0_Vienne_=F0=9F=8E=B7?=
+Date: Sun, 29 Nov 2026 10:42:07 +0100
+Message-ID: <tickets@app.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mixed"
+
+--mixed
+Content-Type: multipart/related; boundary="related"
+
+--related
+Content-Type: multipart/alternative; boundary="alt"
+
+--alt
+Content-Type: text/plain; charset=utf-8
+
+Your tickets are attached.
+--alt
+Content-Type: text/html; charset=utf-8
+
+<p>Your tickets <img src="cid:logo@app.test"></p>
+--alt--
+--related
+Content-Type: image/png
+Content-ID: <logo@app.test>
+Content-Disposition: inline; filename="logo.png"
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgo=
+--related--
+--mixed
+Content-Type: application/pdf; name="tickets.pdf"
+Content-Disposition: attachment; filename="tickets.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQKJcfsj6IK
+--mixed--

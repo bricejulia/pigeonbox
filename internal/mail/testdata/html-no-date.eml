@@ -1,0 +1,7 @@
+From: noreply@app.test
+To: bob@example.com
+Subject: No date here
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<h1>Hi</h1>

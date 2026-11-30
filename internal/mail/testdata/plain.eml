@@ -1,0 +1,8 @@
+From: App <noreply@app.test>
+To: bob@example.com
+Subject: Plain hello
+Date: Sun, 29 Nov 2026 10:42:07 +0100
+Message-ID: <plain@app.test>
+
+Hello Bob,
+plain text body.
