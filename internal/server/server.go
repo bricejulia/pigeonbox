@@ -88,8 +88,22 @@ func Handler(d api.Deps) http.Handler {
 	return http.NewCrossOriginProtection().Handler(mux)
 }
 
+// Running describes a started server, for callers that need its addresses
+// (e.g. ":0" in tests) or storage.
+type Running struct {
+	App      *App
+	HTTPAddr string
+	SMTPAddr string
+}
+
 // Run serves HTTP and SMTP until ctx is cancelled, then shuts both down.
 func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logger) error {
+	return RunNotify(ctx, cfg, version, log, nil)
+}
+
+// RunNotify is Run, calling ready (if set) once both listeners accept
+// connections.
+func RunNotify(ctx context.Context, cfg config.Config, version string, log *slog.Logger, ready func(Running)) error {
 	app, err := Open(ctx, cfg, log)
 	if err != nil {
 		return err
@@ -190,6 +204,9 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 		return err
 	}
 	smtpSrv := smtp.New(smtpCfg, smtpDeps)
+	if ready != nil {
+		ready(Running{App: app, HTTPAddr: httpLn.Addr().String(), SMTPAddr: smtpLn.Addr().String()})
+	}
 
 	errc := make(chan error, 2)
 	go func() {

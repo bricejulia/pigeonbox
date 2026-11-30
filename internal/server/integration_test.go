@@ -1,0 +1,251 @@
+package server_test
+
+import (
+	"bufio"
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	netsmtp "net/smtp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/bricejulia/pigeonbox/internal/auth"
+	"github.com/bricejulia/pigeonbox/internal/config"
+	"github.com/bricejulia/pigeonbox/internal/inbox"
+	"github.com/bricejulia/pigeonbox/internal/server"
+	"github.com/bricejulia/pigeonbox/internal/store"
+)
+
+// stack is a real pigeonbox (HTTP + SMTP on ephemeral ports, OIDC mode).
+type stack struct {
+	t    *testing.T
+	run  server.Running
+	base string
+}
+
+func start(t *testing.T) *stack {
+	t.Helper()
+	env := map[string]string{
+		"PIGEONBOX_AUTH": "oidc", "PIGEONBOX_BASE_URL": "http://127.0.0.1",
+		// Discovery is lazy: never contacted unless someone logs in.
+		"PIGEONBOX_OIDC_ISSUER": "http://127.0.0.1:1/unused", "PIGEONBOX_OIDC_CLIENT_ID": "x",
+		"PIGEONBOX_HTTP_ADDR": "127.0.0.1:0", "PIGEONBOX_SMTP_ADDR": "127.0.0.1:0",
+		"PIGEONBOX_DATA_DIR": t.TempDir(),
+	}
+	cfg, _, err := config.Load("serve", nil, func(k string) string { return env[k] }, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	ready := make(chan server.Running, 1)
+	done := make(chan error, 1)
+	go func() {
+		done <- server.RunNotify(ctx, cfg, "test", slog.New(slog.DiscardHandler), func(r server.Running) { ready <- r })
+	}()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("server: %v", err)
+		}
+	})
+	select {
+	case r := <-ready:
+		return &stack{t: t, run: r, base: "http://" + r.HTTPAddr}
+	case err := <-done:
+		t.Fatalf("server did not start: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("server start timeout")
+	}
+	return nil
+}
+
+func (s *stack) inbox(name string) (*store.Inbox, inbox.Credentials) {
+	s.t.Helper()
+	in, creds, err := s.run.App.Inbox.Create(context.Background(), name)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return in, creds
+}
+
+// send delivers a message with an attachment over SMTP AUTH.
+func (s *stack) send(creds inbox.Credentials, subject string) {
+	s.t.Helper()
+	msg := "From: app@app.test\r\nTo: bob@example.com\r\nSubject: " + subject + "\r\nMIME-Version: 1.0\r\n" +
+		"Content-Type: multipart/mixed; boundary=B\r\n\r\n--B\r\nContent-Type: text/html\r\n\r\n<p>" + subject + "</p>\r\n" +
+		"--B\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=\"a.txt\"\r\n\r\nhello\r\n--B--\r\n"
+	a := netsmtp.PlainAuth("", creds.Username, creds.Password, "127.0.0.1")
+	if err := netsmtp.SendMail(s.run.SMTPAddr, a, "app@app.test", []string{"bob@example.com"}, []byte(msg)); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+func (s *stack) user(email string, role store.Role, grants map[string]store.InboxRole) *http.Cookie {
+	s.t.Helper()
+	ctx := context.Background()
+	u, err := s.run.App.Users.Create(ctx, email, "", role)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	for inboxID, r := range grants {
+		if err := s.run.App.Grants.Set(ctx, &store.Grant{InboxID: inboxID, UserID: u.ID, Role: r}); err != nil {
+			s.t.Fatal(err)
+		}
+	}
+	tok, _, err := s.run.App.Sessions.Create(ctx, u.ID)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return &http.Cookie{Name: auth.CookieName, Value: tok}
+}
+
+func (s *stack) do(method, path, body string, c *http.Cookie) (int, string) {
+	s.t.Helper()
+	req, _ := http.NewRequest(method, s.base+path, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c != nil {
+		req.AddCookie(c)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(b)
+}
+
+// latest returns the newest message (and its first attachment) of an inbox
+// as seen by the store, bypassing access control.
+func (s *stack) latest(inboxID string) (msgID, attID string) {
+	s.t.Helper()
+	ctx := context.Background()
+	for range 50 {
+		page, err := s.run.App.Messages.List(ctx, store.ListQuery{InboxID: inboxID, Limit: 1})
+		if err == nil && len(page.Messages) > 0 {
+			m, err := s.run.App.Messages.Get(ctx, page.Messages[0].ID)
+			if err != nil {
+				s.t.Fatal(err)
+			}
+			return m.ID, m.Attachments[0].ID
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	s.t.Fatal("no message delivered")
+	return "", ""
+}
+
+// TestAccessMatrix: real SMTP in, REST out, for each role × operation.
+func TestAccessMatrix(t *testing.T) {
+	s := start(t)
+	staging, stagingCreds := s.inbox("Staging")
+	other, otherCreds := s.inbox("Other")
+	s.send(stagingCreds, "staging mail")
+	s.send(otherCreds, "other mail")
+	msg, att := s.latest(staging.ID)
+	otherMsg, _ := s.latest(other.ID)
+
+	roles := []string{"admin", "manager", "viewer", "outsider"}
+	cookies := map[string]*http.Cookie{
+		"admin":    s.user("admin@x.test", store.RoleAdmin, nil),
+		"manager":  s.user("manager@x.test", store.RoleMember, map[string]store.InboxRole{staging.ID: store.InboxManager}),
+		"viewer":   s.user("viewer@x.test", store.RoleMember, map[string]store.InboxRole{staging.ID: store.InboxViewer}),
+		"outsider": s.user("outsider@x.test", store.RoleMember, nil),
+	}
+	s.user("extra@x.test", store.RoleMember, nil)
+
+	type op struct {
+		name   string
+		method string
+		path   func() string
+		body   string
+		want   [4]int // admin, manager, viewer, outsider
+	}
+	fresh := func() string { // a new message to delete
+		s.send(stagingCreds, "to delete")
+		id, _ := s.latest(staging.ID)
+		return "/api/v1/messages/" + id
+	}
+	fixed := func(p string) func() string { return func() string { return p } }
+	ops := []op{
+		{"list inboxes", "GET", fixed("/api/v1/inboxes"), "", [4]int{200, 200, 200, 200}},
+		{"list messages", "GET", fixed("/api/v1/inboxes/" + staging.ID + "/messages"), "", [4]int{200, 200, 200, 404}},
+		{"get message", "GET", fixed("/api/v1/messages/" + msg), "", [4]int{200, 200, 200, 404}},
+		{"text", "GET", fixed("/api/v1/messages/" + msg + "/text"), "", [4]int{200, 200, 200, 404}},
+		{"html", "GET", fixed("/api/v1/messages/" + msg + "/html"), "", [4]int{200, 200, 200, 404}},
+		{"raw", "GET", fixed("/api/v1/messages/" + msg + "/raw"), "", [4]int{200, 200, 200, 404}},
+		{"attachment", "GET", fixed("/api/v1/messages/" + msg + "/attachments/" + att), "", [4]int{200, 200, 200, 404}},
+		{"mark unread", "PUT", fixed("/api/v1/messages/" + msg + "/read"), `{"isRead":false}`, [4]int{204, 204, 204, 404}},
+		{"members", "GET", fixed("/api/v1/inboxes/" + staging.ID + "/members"), "", [4]int{200, 200, 403, 404}},
+		{"add member", "POST", fixed("/api/v1/inboxes/" + staging.ID + "/members"), `{"email":"extra@x.test","role":"viewer"}`, [4]int{200, 200, 403, 404}},
+		{"delete message", "DELETE", fresh, "", [4]int{204, 204, 403, 404}},
+		{"other inbox", "GET", fixed("/api/v1/inboxes/" + other.ID + "/messages"), "", [4]int{200, 404, 404, 404}},
+		{"other message", "GET", fixed("/api/v1/messages/" + otherMsg), "", [4]int{200, 404, 404, 404}},
+		{"users", "GET", fixed("/api/v1/users"), "", [4]int{200, 403, 403, 403}},
+		{"clear inbox", "DELETE", fixed("/api/v1/inboxes/" + staging.ID + "/messages"), "", [4]int{204, 204, 403, 404}},
+	}
+
+	if code, _ := s.do("GET", "/api/v1/inboxes", "", nil); code != http.StatusUnauthorized {
+		t.Fatalf("anonymous: %d", code)
+	}
+	// Reverse role order for destructive ops: refused roles first, so the
+	// resource still exists when the allowed ones run.
+	for _, o := range ops {
+		for i := len(roles) - 1; i >= 0; i-- {
+			code, body := s.do(o.method, o.path(), o.body, cookies[roles[i]])
+			if code != o.want[i] {
+				t.Errorf("%-14s %-8s %s: got %d want %d %s", o.name, roles[i], o.method, code, o.want[i], strings.TrimSpace(body))
+			}
+		}
+	}
+
+	visible := map[string]int{"admin": 2, "manager": 1, "viewer": 1, "outsider": 0}
+	for role, n := range visible {
+		_, body := s.do("GET", "/api/v1/inboxes", "", cookies[role])
+		if got := strings.Count(body, `"unreadCount"`); got != n {
+			t.Errorf("%s sees %d inboxes, want %d", role, got, n)
+		}
+	}
+}
+
+// TestLiveEventsRespectAccess: mail to an inbox the viewer cannot see never
+// reaches their stream.
+func TestLiveEventsRespectAccess(t *testing.T) {
+	s := start(t)
+	staging, stagingCreds := s.inbox("Staging")
+	_, otherCreds := s.inbox("Other")
+	viewer := s.user("viewer@x.test", store.RoleMember, map[string]store.InboxRole{staging.ID: store.InboxViewer})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, s.base+"/api/v1/events", nil)
+	req.AddCookie(viewer)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	data := make(chan string, 16)
+	go func() {
+		sc := bufio.NewScanner(res.Body)
+		for sc.Scan() {
+			if l := sc.Text(); strings.HasPrefix(l, "data: ") && strings.Contains(l, "subject") {
+				data <- l
+			}
+		}
+	}()
+	s.send(otherCreds, "secret other")
+	s.send(stagingCreds, "visible staging")
+	select {
+	case l := <-data:
+		if !strings.Contains(l, "visible staging") {
+			t.Fatalf("first event leaked another inbox: %s", l)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("no event")
+	}
+}
