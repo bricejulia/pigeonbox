@@ -31,6 +31,23 @@ It stays lightweight: one static Go binary / one container image, SQLite, no ext
 
 Later: Postgres/S3 backend, auto-forwarding to real addresses, OIDC group mapping, full-text search, Helm chart.
 
+## Development
+
+Requirements: Go (version in `go.mod`), [Bun](https://bun.sh), [golangci-lint](https://golangci-lint.run) v2, `govulncheck`.
+
+```sh
+make web build        # build the UI, then the binary (UI embedded)
+./bin/pigeonbox serve # http://localhost:8025, API docs at /api/docs
+
+make dev              # run the server from source
+cd web && bun run dev # UI with hot reload, proxies /api to :8025
+
+make test lint vuln   # what CI runs
+make gen              # regenerate OpenAPI spec + TS client after API changes
+```
+
+Configuration uses `PIGEONBOX_*` env vars or matching flags (`pigeonbox serve -h`).
+
 ## License
 
 [MIT](LICENSE)
