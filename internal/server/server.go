@@ -62,14 +62,15 @@ func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error
 
 	inboxes := sqlite.NewInboxStore(db)
 	userStore := sqlite.NewUserStore(db)
+	sessionStore := sqlite.NewSessionStore(db)
 	return &App{
 		DB:       db,
 		Inboxes:  inboxes,
 		Messages: sqlite.NewMessageStore(db),
 		Blobs:    sqlite.NewBlobStore(db),
 		Inbox:    &inbox.Service{Inboxes: inboxes, Box: box},
-		Users:    &users.Service{Users: userStore},
-		Sessions: &auth.Sessions{Store: sqlite.NewSessionStore(db), Users: userStore},
+		Users:    &users.Service{Users: userStore, Sessions: sessionStore},
+		Sessions: &auth.Sessions{Store: sessionStore, Users: userStore},
 		Box:      box,
 		Grants:   sqlite.NewGrantStore(db),
 	}, nil

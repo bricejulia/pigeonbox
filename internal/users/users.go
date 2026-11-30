@@ -15,6 +15,8 @@ import (
 // Service creates and updates users.
 type Service struct {
 	Users store.UserStore
+	// Sessions, when set, are ended on deactivation.
+	Sessions store.SessionStore
 }
 
 // NormalizeEmail validates a bare address ("a@b.test", no display name) and
@@ -88,4 +90,76 @@ func (s *Service) EnsureAdmin(ctx context.Context, email string) (*store.User, E
 		return nil, "", err
 	}
 	return u, Promoted, nil
+}
+
+// Patch changes some fields of a user; nil fields are kept.
+type Patch struct {
+	Name   *string
+	Role   *store.Role
+	Active *bool
+}
+
+// ErrLastAdmin refuses to leave pigeonbox without an active admin.
+var ErrLastAdmin = fmt.Errorf("%w: pigeonbox must keep at least one active admin", store.ErrConflict)
+
+// Update applies p. Deactivating a user ends their sessions.
+func (s *Service) Update(ctx context.Context, id string, p Patch) (*store.User, error) {
+	u, err := s.Users.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	wasActiveAdmin := u.Active && u.Role == store.RoleAdmin
+	if p.Name != nil {
+		u.Name = strings.TrimSpace(*p.Name)
+	}
+	if p.Role != nil {
+		if *p.Role != store.RoleAdmin && *p.Role != store.RoleMember {
+			return nil, fmt.Errorf("%w: invalid role %q", store.ErrInvalid, *p.Role)
+		}
+		u.Role = *p.Role
+	}
+	if p.Active != nil {
+		u.Active = *p.Active
+	}
+	if wasActiveAdmin && (!u.Active || u.Role != store.RoleAdmin) {
+		if err := s.requireOtherAdmin(ctx, u.ID); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.Users.Update(ctx, u); err != nil {
+		return nil, err
+	}
+	if !u.Active && s.Sessions != nil {
+		if err := s.Sessions.DeleteForUser(ctx, u.ID); err != nil {
+			return nil, err
+		}
+	}
+	return u, nil
+}
+
+// Delete removes a user; their sessions and grants go with them.
+func (s *Service) Delete(ctx context.Context, id string) error {
+	u, err := s.Users.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if u.Active && u.Role == store.RoleAdmin {
+		if err := s.requireOtherAdmin(ctx, u.ID); err != nil {
+			return err
+		}
+	}
+	return s.Users.Delete(ctx, id)
+}
+
+func (s *Service) requireOtherAdmin(ctx context.Context, exceptID string) error {
+	all, err := s.Users.List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, o := range all {
+		if o.ID != exceptID && o.Active && o.Role == store.RoleAdmin {
+			return nil
+		}
+	}
+	return ErrLastAdmin
 }

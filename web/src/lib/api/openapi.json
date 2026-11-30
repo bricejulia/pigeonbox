@@ -66,6 +66,40 @@
 				"required": ["id", "filename", "contentType", "inline", "size"],
 				"type": "object"
 			},
+			"CreateUserInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/CreateUserInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"email": {
+						"format": "email",
+						"type": "string"
+					},
+					"grants": {
+						"description": "Inbox access ready at first login",
+						"items": {
+							"$ref": "#/components/schemas/InitialGrant"
+						},
+						"type": ["array", "null"]
+					},
+					"name": {
+						"description": "Replaced by the identity provider's name at login",
+						"type": "string"
+					},
+					"role": {
+						"default": "member",
+						"enum": ["admin", "member"],
+						"type": "string"
+					}
+				},
+				"required": ["email"],
+				"type": "object"
+			},
 			"ErrorDetail": {
 				"additionalProperties": false,
 				"properties": {
@@ -238,6 +272,20 @@
 					}
 				},
 				"required": ["id", "name", "unreadCount", "role", "createdAt"],
+				"type": "object"
+			},
+			"InitialGrant": {
+				"additionalProperties": false,
+				"properties": {
+					"inboxId": {
+						"type": "string"
+					},
+					"role": {
+						"enum": ["viewer", "manager"],
+						"type": "string"
+					}
+				},
+				"required": ["inboxId", "role"],
 				"type": "object"
 			},
 			"Me": {
@@ -604,6 +652,90 @@
 					}
 				},
 				"required": ["serverTime"],
+				"type": "object"
+			},
+			"UpdateUserInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/UpdateUserInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"active": {
+						"description": "false deactivates: login refused, sessions ended",
+						"type": "boolean"
+					},
+					"name": {
+						"type": "string"
+					},
+					"role": {
+						"enum": ["admin", "member"],
+						"type": "string"
+					}
+				},
+				"type": "object"
+			},
+			"User": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/User.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"createdAt": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"email": {
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"lastLoginAt": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"role": {
+						"enum": ["admin", "member"],
+						"type": "string"
+					},
+					"status": {
+						"description": "pending: never logged in",
+						"enum": ["pending", "active", "deactivated"],
+						"type": "string"
+					}
+				},
+				"required": ["id", "email", "name", "role", "status", "createdAt"],
+				"type": "object"
+			},
+			"UserList": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/UserList.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"users": {
+						"items": {
+							"$ref": "#/components/schemas/User"
+						},
+						"type": ["array", "null"]
+					}
+				},
+				"required": ["users"],
 				"type": "object"
 			},
 			"Version": {
@@ -1773,6 +1905,173 @@
 				],
 				"summary": "Get the plain-text body",
 				"tags": ["Messages"]
+			}
+		},
+		"/api/v1/users": {
+			"get": {
+				"operationId": "list-users",
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/UserList"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "List users",
+				"tags": ["Users"]
+			},
+			"post": {
+				"description": "The user can log in with the identity provider once created. No email is sent.",
+				"operationId": "create-user",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateUserInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/User"
+								}
+							}
+						},
+						"description": "Created"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "Invite a user",
+				"tags": ["Users"]
+			}
+		},
+		"/api/v1/users/{id}": {
+			"delete": {
+				"description": "Removes their grants and sessions. Prefer deactivating to keep the audit trail.",
+				"operationId": "delete-user",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "No Content"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "Delete a user",
+				"tags": ["Users"]
+			},
+			"patch": {
+				"operationId": "update-user",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateUserInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/User"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "Rename, change role, deactivate or reactivate a user",
+				"tags": ["Users"]
 			}
 		},
 		"/api/v1/version": {

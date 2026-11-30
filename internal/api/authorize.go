@@ -54,6 +54,11 @@ var permissions = map[string]Permission{
 	"add-inbox-member":    PermInboxManage,
 	"set-inbox-member":    PermInboxManage,
 	"remove-inbox-member": PermInboxManage,
+
+	"list-users":  PermAdmin,
+	"create-user": PermAdmin,
+	"update-user": PermAdmin,
+	"delete-user": PermAdmin,
 }
 
 func permissionOf(op *huma.Operation) (Permission, bool) {
