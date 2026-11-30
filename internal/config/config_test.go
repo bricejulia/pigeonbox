@@ -4,6 +4,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 )
 
 func env(m map[string]string) func(string) string {
@@ -154,5 +155,21 @@ func TestSMTPPublic(t *testing.T) {
 		if h, p := c.SMTPPublic(); h != tc.host || p != tc.port {
 			t.Errorf("%v → %s:%d", tc.env, h, p)
 		}
+	}
+}
+
+func TestRetentionInterval(t *testing.T) {
+	c, _, err := Load("serve", nil, func(string) string { return "" }, io.Discard)
+	if err != nil || c.RetentionInterval != 5*time.Minute {
+		t.Fatalf("default: %v %v", c.RetentionInterval, err)
+	}
+	c, _, err = Load("serve", []string{"--retention-interval", "30s"}, func(string) string { return "" }, io.Discard)
+	if err != nil || c.RetentionInterval != 30*time.Second {
+		t.Fatalf("flag: %v %v", c.RetentionInterval, err)
+	}
+	if _, _, err := Load("serve", nil, func(k string) string {
+		return map[string]string{"PIGEONBOX_RETENTION_INTERVAL": "1s"}[k]
+	}, io.Discard); err == nil {
+		t.Fatal("1s accepted")
 	}
 }
