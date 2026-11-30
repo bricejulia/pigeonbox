@@ -28,6 +28,7 @@ type Deps struct {
 	Inboxes   store.InboxStore
 	Messages  store.MessageStore
 	Blobs     store.BlobStore
+	Grants    store.GrantStore
 	Log       *slog.Logger
 	// Auth resolves callers. Nil means every non-public operation is refused.
 	Auth *auth.Authenticator
@@ -57,7 +58,7 @@ func Config(version string) huma.Config {
 // New registers all operations on mux and returns the API.
 func New(mux *http.ServeMux, d Deps) huma.API {
 	a := humago.New(mux, Config(d.Version))
-	a.UseMiddleware(authenticate(a, d))
+	a.UseMiddleware(authenticate(a, d), authorize(a, d))
 	registerHealth(a, d)
 	registerMeta(a, d)
 	registerMessages(a, d)
@@ -83,23 +84,23 @@ type statusOutput struct{ Body Status }
 func ok() *statusOutput { return &statusOutput{Body: Status{Status: "ok"}} }
 
 func registerHealth(a huma.API, d Deps) {
-	huma.Register(a, public(huma.Operation{
+	huma.Register(a, huma.Operation{
 		OperationID: "healthz",
 		Method:      http.MethodGet,
 		Path:        "/healthz",
 		Summary:     "Liveness probe",
 		Hidden:      true,
-	}), func(context.Context, *struct{}) (*statusOutput, error) {
+	}, func(context.Context, *struct{}) (*statusOutput, error) {
 		return ok(), nil
 	})
 
-	huma.Register(a, public(huma.Operation{
+	huma.Register(a, huma.Operation{
 		OperationID: "readyz",
 		Method:      http.MethodGet,
 		Path:        "/readyz",
 		Summary:     "Readiness probe",
 		Hidden:      true,
-	}), func(ctx context.Context, _ *struct{}) (*statusOutput, error) {
+	}, func(ctx context.Context, _ *struct{}) (*statusOutput, error) {
 		var errs []error
 		for _, check := range d.Readiness {
 			errs = append(errs, check(ctx))
@@ -119,13 +120,13 @@ type Version struct {
 type versionOutput struct{ Body Version }
 
 func registerMeta(a huma.API, d Deps) {
-	huma.Register(a, public(huma.Operation{
+	huma.Register(a, huma.Operation{
 		OperationID: "get-version",
 		Method:      http.MethodGet,
 		Path:        Prefix + "/v1/version",
 		Summary:     "Get server version",
 		Tags:        []string{"Meta"},
-	}), func(context.Context, *struct{}) (*versionOutput, error) {
+	}, func(context.Context, *struct{}) (*versionOutput, error) {
 		return &versionOutput{Body: Version{Version: d.Version}}, nil
 	})
 }

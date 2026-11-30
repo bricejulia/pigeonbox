@@ -93,7 +93,7 @@ export interface paths {
 		};
 		/**
 		 * Stream message events (Server-Sent Events)
-		 * @description Sends `ready` on connect, then message events. A comment line is sent every 25s as heartbeat. Events are not replayed after a reconnect: refetch on `ready`. The server closes the stream if the client falls behind.
+		 * @description Sends `ready` on connect, then events of the inboxes the caller can view. A comment line is sent every 25s as heartbeat. Events are not replayed after a reconnect: refetch on `ready`. The server closes the stream if the client falls behind.
 		 */
 		get: operations['stream-events'];
 		put?: never;
@@ -111,7 +111,7 @@ export interface paths {
 			path?: never;
 			cookie?: never;
 		};
-		/** List inboxes with unread counts */
+		/** List the caller's inboxes with unread counts */
 		get: operations['list-inboxes'];
 		put?: never;
 		post?: never;
@@ -364,6 +364,11 @@ export interface components {
 			createdAt: string;
 			id: string;
 			name: string;
+			/**
+			 * @description Caller's role (admins are managers everywhere)
+			 * @enum {string}
+			 */
+			role: 'viewer' | 'manager';
 			/** Format: int64 */
 			unreadCount: number;
 		};

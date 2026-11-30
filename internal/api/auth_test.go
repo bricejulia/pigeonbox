@@ -15,11 +15,7 @@ import (
 func oidcEnv(t *testing.T) (*env, *auth.Authenticator, *store.User) {
 	t.Helper()
 	e := newEnv(t)
-	db, err := sqlite.Open(t.Context(), t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := e.db
 	users := sqlite.NewUserStore(db)
 	u := &store.User{Email: "alice@x.test", Name: "Alice", Active: true}
 	if err := users.Create(t.Context(), u); err != nil {

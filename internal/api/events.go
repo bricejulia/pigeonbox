@@ -8,6 +8,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/sse"
 
+	"github.com/bricejulia/pigeonbox/internal/auth"
+	"github.com/bricejulia/pigeonbox/internal/authz"
 	"github.com/bricejulia/pigeonbox/internal/events"
 )
 
@@ -71,7 +73,7 @@ func registerEvents(a huma.API, d Deps) {
 		Method:      http.MethodGet,
 		Path:        Prefix + "/v1/events",
 		Summary:     "Stream message events (Server-Sent Events)",
-		Description: "Sends `ready` on connect, then message events. A comment line is sent every 25s as heartbeat. " +
+		Description: "Sends `ready` on connect, then events of the inboxes the caller can view. A comment line is sent every 25s as heartbeat. " +
 			"Events are not replayed after a reconnect: refetch on `ready`. The server closes the stream if the client falls behind.",
 		Tags: []string{"Events"},
 	}, map[string]any{
@@ -81,10 +83,15 @@ func registerEvents(a huma.API, d Deps) {
 		string(events.MessageRead):    MessageReadEvent{},
 		string(events.InboxCleared):   InboxClearedEvent{},
 	}, func(ctx context.Context, in *eventsInput, send sse.Sender) {
-		// Access filtering per user is added with roles (#30).
-		var filter func(events.Event) bool
-		if in.Inbox != "" {
-			filter = func(e events.Event) bool { return e.InboxID == in.Inbox }
+		// Access is fixed for the life of the stream; an AccessChanged event
+		// for this user ends it so the client reconnects with fresh access.
+		access := authz.FromContext(ctx)
+		userID := auth.FromContext(ctx).User.ID
+		filter := func(e events.Event) bool {
+			if e.Kind == events.AccessChanged {
+				return e.UserID == userID
+			}
+			return access.Can(e.InboxID, authz.View) && (in.Inbox == "" || e.InboxID == in.Inbox)
 		}
 		ch := d.Events.Subscribe(ctx, filter)
 		if err := send(sse.Message{Data: StreamReady{ServerTime: time.Now().UTC()}, Retry: 2000}); err != nil {
@@ -101,7 +108,7 @@ func registerEvents(a huma.API, d Deps) {
 					return
 				}
 			case e, ok := <-ch:
-				if !ok {
+				if !ok || e.Kind == events.AccessChanged {
 					return
 				}
 				if v := toSSE(e); v != nil {

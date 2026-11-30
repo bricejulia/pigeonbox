@@ -39,6 +39,7 @@ type App struct {
 	Users    *users.Service
 	Sessions *auth.Sessions
 	Box      *secret.Box
+	Grants   *sqlite.GrantStore
 }
 
 // Open opens the database and secret key in cfg.DataDir.
@@ -70,6 +71,7 @@ func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error
 		Users:    &users.Service{Users: userStore},
 		Sessions: &auth.Sessions{Store: sqlite.NewSessionStore(db), Users: userStore},
 		Box:      box,
+		Grants:   sqlite.NewGrantStore(db),
 	}, nil
 }
 
@@ -134,6 +136,7 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 			Inboxes:   app.Inboxes,
 			Messages:  app.Messages,
 			Blobs:     app.Blobs,
+			Grants:    app.Grants,
 			Log:       log,
 			Events:    bus,
 			Auth:      authn,
