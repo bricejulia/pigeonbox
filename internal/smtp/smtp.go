@@ -92,15 +92,16 @@ type backend struct {
 }
 
 func (b *backend) NewSession(c *gosmtp.Conn) (gosmtp.Session, error) {
-	return &session{d: b.d, remote: c.Conn().RemoteAddr().String()}, nil
+	return &session{d: b.d, remote: c.Conn().RemoteAddr().String(), maxBytes: c.Server().MaxMessageBytes}, nil
 }
 
 type session struct {
-	d      Deps
-	remote string
-	inbox  *store.Inbox
-	from   string
-	rcpts  []string
+	d        Deps
+	remote   string
+	maxBytes int64 // global limit; go-smtp enforces it while reading
+	inbox    *store.Inbox
+	from     string
+	rcpts    []string
 }
 
 var _ gosmtp.AuthSession = (*session)(nil)
@@ -168,10 +169,28 @@ func (s *session) Rcpt(to string, _ *gosmtp.RcptOptions) error {
 	return nil
 }
 
+var errTooLarge = &gosmtp.SMTPError{Code: 552, EnhancedCode: gosmtp.EnhancedCode{5, 3, 4}, Message: "Message exceeds inbox size limit"}
+
 func (s *session) Data(r io.Reader) error {
-	raw, err := io.ReadAll(r)
+	limit := s.maxBytes
+	if l := s.inbox.Limits.MaxMessageBytes; l != nil && (limit <= 0 || *l < limit) {
+		limit = *l
+	}
+	var raw []byte
+	var err error
+	if limit > 0 {
+		raw, err = io.ReadAll(io.LimitReader(r, limit+1))
+	} else {
+		raw, err = io.ReadAll(r)
+	}
 	if err != nil {
-		return err // ErrDataTooLarge is turned into 552 by go-smtp
+		s.d.Log.Info("smtp message rejected", "inbox", s.inbox.ID, "remote", s.remote, "err", err)
+		return err // go-smtp turns ErrDataTooLarge (global limit) into 552
+	}
+	if limit > 0 && int64(len(raw)) > limit {
+		_, _ = io.Copy(io.Discard, r) // go-smtp requires r to be consumed
+		s.d.Log.Info("smtp message rejected: too large", "inbox", s.inbox.ID, "remote", s.remote, "limit", limit)
+		return errTooLarge
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

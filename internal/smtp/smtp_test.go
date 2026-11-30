@@ -364,3 +364,60 @@ func TestRequireTLS(t *testing.T) {
 		t.Fatalf("messages: %+v", msgs)
 	}
 }
+
+func TestSizeLimits(t *testing.T) {
+	e := startWith(t, Config{Domain: "test", MaxMessageBytes: 2000})
+	big, bc := e.newInbox(t, "Global limit")
+	small, sc := e.newInbox(t, "Small")
+	small.Limits.MaxMessageBytes = ptr(int64(300))
+	if err := e.inboxes.Inboxes.Update(context.Background(), small); err != nil {
+		t.Fatal(err)
+	}
+
+	// Wrapped at 76 chars like real mail (go-smtp limits line length separately).
+	body := func(n int) string {
+		return "Subject: s\r\n\r\n" + strings.Repeat(strings.Repeat("x", 74)+"\r\n", n/76+1)
+	}
+	auth := func(c inbox.Credentials) netsmtp.Auth {
+		return netsmtp.PlainAuth("", c.Username, c.Password, "127.0.0.1")
+	}
+
+	// SIZE is advertised with the global limit.
+	cl, err := netsmtp.Dial(e.addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, param := cl.Extension("SIZE"); !ok || param != "2000" {
+		t.Errorf("SIZE extension: %v %q", ok, param)
+	}
+	_ = cl.Close()
+
+	cases := []struct {
+		name  string
+		creds inbox.Credentials
+		size  int
+		ok    bool
+	}{
+		{"under global", bc, 1000, true},
+		{"over global", bc, 5000, false},
+		{"under inbox limit", sc, 100, true},
+		{"over inbox limit, under global", sc, 1000, false},
+	}
+	for _, tc := range cases {
+		err := send(e.addr, auth(tc.creds), "a@app.test", []string{"b@example.com"}, body(tc.size))
+		if tc.ok && err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+		if !tc.ok && (err == nil || !strings.Contains(err.Error(), "552")) {
+			t.Errorf("%s: want 552, got %v", tc.name, err)
+		}
+	}
+	if n := len(e.list(t, big.ID)); n != 1 {
+		t.Errorf("global inbox stored %d, want 1", n)
+	}
+	if n := len(e.list(t, small.ID)); n != 1 {
+		t.Errorf("small inbox stored %d, want 1", n)
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
