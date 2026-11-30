@@ -1,20 +1,28 @@
 <script lang="ts">
-	import { api } from '#lib/api/client.js';
-	import ThemeToggle from '#lib/components/theme-toggle.svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import Bird from '@lucide/svelte/icons/bird';
+	import { inboxes } from '#lib/stores/inboxes.svelte.js';
 
-	const version = api.GET('/api/v1/version').then(({ data }) => data?.version ?? 'unknown');
+	// Open the first inbox; stay here only when there is none.
+	$effect(() => {
+		const first = inboxes.list[0];
+		if (first)
+			void goto(resolve('/inboxes/[inboxId]', { inboxId: first.id }), { replaceState: true });
+	});
 </script>
 
-<div class="flex min-h-svh flex-col">
-	<header class="flex h-12 items-center justify-between border-b px-4">
-		<span class="font-semibold tracking-tight">pigeonbox</span>
-		<ThemeToggle />
-	</header>
-	<main class="flex flex-1 flex-col items-center justify-center gap-2 text-center">
-		<h1 class="text-2xl font-semibold">No inboxes yet</h1>
-		<p class="text-sm text-muted-foreground">
-			pigeonbox is under construction. Server version:
-			{#await version then v}<code>{v}</code>{/await}
+{#if inboxes.loaded && inboxes.list.length === 0}
+	<div class="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+		<Bird class="size-10 text-muted-foreground" />
+		<h1 class="text-lg font-semibold">No inboxes yet</h1>
+		<p class="max-w-sm text-muted-foreground">
+			Create one with <code class="rounded bg-muted px-1 py-0.5">
+				pigeonbox inbox create &lt;name&gt;
+			</code>, or start the server with
+			<code class="rounded bg-muted px-1 py-0.5">--smtp-default-inbox</code>.
 		</p>
-	</main>
-</div>
+	</div>
+{:else if inboxes.error}
+	<p class="m-auto text-destructive">{inboxes.error}</p>
+{/if}
