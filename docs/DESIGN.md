@@ -23,9 +23,9 @@ Positioning: [Mailpit](https://github.com/axllent/mailpit) is an excellent singl
 | MIME parsing | `jhillyerd/enmime` |
 | Storage | SQLite (WAL) via `modernc.org/sqlite` (pure Go, no CGO). Raw `.eml` stored zstd-compressed as BLOB, behind a `BlobStore` interface |
 | Login | OIDC only (discovery, Authorization Code + PKCE). No local passwords. Plain OAuth2 providers (e.g. GitHub) via Dex |
-| Admins | Verified `email` claim in `PIGEONBOX_ADMIN_EMAILS` (re-checked at each login); admins can promote others in UI |
+| Admins | `PIGEONBOX_ADMIN_EMAILS` creates or promotes those users at every start (never demotes). `pigeonbox user create [--admin] <email>` does the same by hand. Admins manage roles in the UI |
 | Dev mode | `PIGEONBOX_AUTH=none`: login disabled, every visitor is admin, loud startup warning |
-| Provisioning | Users created just-in-time on first login with no access. Optional `PIGEONBOX_OIDC_ALLOWED_DOMAINS` |
+| Provisioning | Invite-only: only admins create users (email, name, role, optional initial inbox grants); no email is sent. A user is *pending* until first login, which links the OIDC issuer+subject by verified email; later logins match on issuer+subject. Uninvited → 403. Grants can be set before first login |
 | Sessions | Server-side in SQLite; opaque cookie `HttpOnly; Secure; SameSite=Lax`; 7-day sliding expiry. Deactivating a user kills sessions |
 | Roles | Global: `admin` / `member`. Per inbox: `viewer` (read) / `manager` (delete, settings, credentials, grant access). No groups in v0 |
 | API tokens | Personal tokens inheriting the user's access, optionally scoped to inboxes and read-only. `Authorization: Bearer pbx_…`, SHA-256 hashed, shown once, revocable |
@@ -83,6 +83,7 @@ Consequences:
 - Postgres + S3 backends, multi-replica
 - Auto-forwarding to real addresses (per-inbox allowlist, rate limits — avoid open relay)
 - OIDC group → inbox mapping
+- Optional self-signup for allowed email domains
 - Full-text search (FTS5)
 - Helm chart
 - Mailpit-compatible API layer
