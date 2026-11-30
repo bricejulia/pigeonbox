@@ -22,7 +22,7 @@
 	{#if selected}<span class="absolute inset-y-0 left-0 w-0.5 bg-primary"></span>{/if}
 	<div class="flex items-center gap-2">
 		<span
-			class={['size-1.5 shrink-0 rounded-full', message.isRead ? 'bg-transparent' : 'bg-sky-500']}
+			class={['size-1.5 shrink-0 rounded-full', message.isRead ? 'bg-transparent' : 'bg-primary']}
 			aria-label={message.isRead ? undefined : 'Unread'}
 		></span>
 		<span class={['truncate', !message.isRead && 'font-semibold']}>{who(message.from)}</span>

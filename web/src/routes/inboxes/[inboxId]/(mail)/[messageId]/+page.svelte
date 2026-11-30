@@ -16,7 +16,10 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import HtmlPreview from '#lib/components/message/html-preview.svelte';
+	import type { PreviewWidth } from '#lib/components/message/preview.js';
+	import HtmlControls from '#lib/components/message/html-controls.svelte';
 	import TextBlock from '#lib/components/message/text-block.svelte';
+	import SenderAvatar from '#lib/components/app/sender-avatar.svelte';
 
 	const inboxId = $derived(page.params.inboxId ?? '');
 	const id = $derived(page.params.messageId ?? '');
@@ -25,10 +28,14 @@
 	let message = $state<MessageDetail | null>(null);
 	let notFound = $state(false);
 	let tab = $state('html');
+	// Safe defaults for every message: remote images blocked.
+	let images = $state(false);
+	let width = $state<PreviewWidth>('desktop');
 
 	$effect(() => {
 		const current = id;
 		message = null;
+		images = false;
 		notFound = false;
 		// Opening marks the message read (server side, shared state).
 		void api.GET('/api/v1/messages/{id}', { params: { path: { id: current } } }).then((r) => {
@@ -136,19 +143,37 @@
 					</Button>
 				</div>
 			</div>
-			<dl class="space-y-0.5 text-[13px]">
-				{@render addresses('From', message.from)}
-				{@render addresses('To', message.to)}
-				{@render addresses('Cc', message.cc)}
-				{@render addresses('Bcc', message.bcc)}
-				<div class="flex gap-2 text-muted-foreground">
-					<dt class="w-10 shrink-0">Date</dt>
-					<dd>
-						<time datetime={message.receivedAt}>{longDate(message.receivedAt)}</time>
-						· {formatBytes(message.size)}
-					</dd>
+			<div class="flex items-start gap-3">
+				<SenderAvatar address={message.from?.[0]} />
+				<div class="min-w-0 flex-1">
+					<div class="flex flex-wrap items-baseline gap-x-2">
+						<span class="font-semibold">
+							{message.from?.[0]?.name || message.from?.[0]?.address || '(unknown sender)'}
+						</span>
+						{#if message.from?.[0]?.name}
+							<span class="truncate text-[13px] text-muted-foreground">
+								{message.from[0].address}
+							</span>
+						{/if}
+						<time
+							class="ml-auto shrink-0 text-xs text-muted-foreground"
+							datetime={message.receivedAt}
+							title={longDate(message.receivedAt)}
+						>
+							{longDate(message.receivedAt)}
+						</time>
+					</div>
+					<dl class="mt-1 space-y-0.5 text-[13px]">
+						{@render addresses('To', message.to)}
+						{@render addresses('Cc', message.cc)}
+						{@render addresses('Bcc', message.bcc)}
+						<div class="flex gap-2 text-muted-foreground">
+							<dt class="w-10 shrink-0">Size</dt>
+							<dd>{formatBytes(message.size)}</dd>
+						</div>
+					</dl>
 				</div>
-			</dl>
+			</div>
 			{#if files.length}
 				<ul class="flex flex-wrap gap-2" aria-label="Attachments">
 					{#each files as file (file.id)}
@@ -178,15 +203,22 @@
 		</header>
 
 		<Tabs.Root bind:value={tab} class="flex min-h-0 flex-1 flex-col gap-0">
-			<Tabs.List class="mx-4 mt-2 lg:mx-6">
-				<Tabs.Trigger value="html" disabled={!message.hasHtml}>HTML</Tabs.Trigger>
-				<Tabs.Trigger value="text" disabled={!message.hasText}>Text</Tabs.Trigger>
-				<Tabs.Trigger value="headers">Headers</Tabs.Trigger>
-				<Tabs.Trigger value="raw">Raw</Tabs.Trigger>
-			</Tabs.List>
+			<div class="mx-4 mt-2 flex flex-wrap items-center gap-2 lg:mx-6">
+				<Tabs.List>
+					<Tabs.Trigger value="html" disabled={!message.hasHtml}>HTML</Tabs.Trigger>
+					<Tabs.Trigger value="text" disabled={!message.hasText}>Text</Tabs.Trigger>
+					<Tabs.Trigger value="headers">Headers</Tabs.Trigger>
+					<Tabs.Trigger value="raw">Raw</Tabs.Trigger>
+				</Tabs.List>
+				{#if tab === 'html' && message.hasHtml}
+					<div class="ml-auto flex items-center gap-2">
+						<HtmlControls bind:images bind:width />
+					</div>
+				{/if}
+			</div>
 			<div class="mt-2 min-h-0 flex-1 border-t">
 				<Tabs.Content value="html" class="h-full">
-					{#if message.hasHtml}<HtmlPreview {id} />{/if}
+					{#if message.hasHtml}<HtmlPreview {id} {images} {width} />{/if}
 				</Tabs.Content>
 				<Tabs.Content value="text" class="h-full">
 					<TextBlock url="{base}/text" />

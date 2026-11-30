@@ -105,7 +105,13 @@
 </script>
 
 <svelte:window {onkeydown} />
-<svelte:head><title>{inbox ? `${inbox.name} · pigeonbox` : 'pigeonbox'}</title></svelte:head>
+<svelte:head>
+	<title
+		>{inbox
+			? `${inbox.unreadCount ? `(${inbox.unreadCount}) ` : ''}${inbox.name} · pigeonbox`
+			: 'pigeonbox'}</title
+	>
+</svelte:head>
 
 <section
 	class={['flex w-full shrink-0 flex-col border-r lg:w-[380px]', selectedId && 'max-lg:hidden']}
@@ -181,6 +187,16 @@
 					<p class="mt-1 text-xs">
 						Mail sent with this inbox's SMTP credentials appears here live.
 					</p>
+					{#if inbox?.role === 'manager'}
+						<Button
+							href={resolve('/inboxes/[inboxId]/settings', { inboxId })}
+							variant="outline"
+							size="sm"
+							class="mt-4"
+						>
+							<Settings class="size-4" /> SMTP settings & snippets
+						</Button>
+					{/if}
 				{/if}
 			</div>
 		{:else}

@@ -9,6 +9,8 @@ export type LiveEvents = {
 	'message.read': Schemas['MessageReadEvent'];
 	'message.deleted': Schemas['MessageDeletedEvent'];
 	'inbox.cleared': Schemas['InboxClearedEvent'];
+	'inbox.pruned': Schemas['InboxPrunedEvent'];
+	'inbox.changed': Schemas['InboxChangedEvent'];
 };
 
 type Handler = <K extends keyof LiveEvents>(name: K, data: LiveEvents[K]) => void;
@@ -18,7 +20,9 @@ const names: (keyof LiveEvents)[] = [
 	'message.created',
 	'message.read',
 	'message.deleted',
-	'inbox.cleared'
+	'inbox.cleared',
+	'inbox.pruned',
+	'inbox.changed'
 ];
 
 class Live {
