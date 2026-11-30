@@ -299,6 +299,48 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/users': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** List users */
+		get: operations['list-users'];
+		put?: never;
+		/**
+		 * Invite a user
+		 * @description The user can log in with the identity provider once created. No email is sent.
+		 */
+		post: operations['create-user'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/users/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/**
+		 * Delete a user
+		 * @description Removes their grants and sessions. Prefer deactivating to keep the audit trail.
+		 */
+		delete: operations['delete-user'];
+		options?: never;
+		head?: never;
+		/** Rename, change role, deactivate or reactivate a user */
+		patch: operations['update-user'];
+		trace?: never;
+	};
 	'/api/v1/version': {
 		parameters: {
 			query?: never;
@@ -352,6 +394,25 @@ export interface components {
 			 * @description Decoded size in bytes
 			 */
 			size: number;
+		};
+		CreateUserInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/CreateUserInputBody.json
+			 */
+			readonly $schema?: string;
+			/** Format: email */
+			email: string;
+			/** @description Inbox access ready at first login */
+			grants?: components['schemas']['InitialGrant'][] | null;
+			/** @description Replaced by the identity provider's name at login */
+			name?: string;
+			/**
+			 * @default member
+			 * @enum {string}
+			 */
+			role: 'admin' | 'member';
 		};
 		ErrorDetail: {
 			/** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
@@ -447,6 +508,11 @@ export interface components {
 			role: 'viewer' | 'manager';
 			/** Format: int64 */
 			unreadCount: number;
+		};
+		InitialGrant: {
+			inboxId: string;
+			/** @enum {string} */
+			role: 'viewer' | 'manager';
 		};
 		Me: {
 			/**
@@ -591,6 +657,50 @@ export interface components {
 		StreamReady: {
 			/** Format: date-time */
 			serverTime: string;
+		};
+		UpdateUserInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/UpdateUserInputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description false deactivates: login refused, sessions ended */
+			active?: boolean;
+			name?: string;
+			/** @enum {string} */
+			role?: 'admin' | 'member';
+		};
+		User: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/User.json
+			 */
+			readonly $schema?: string;
+			/** Format: date-time */
+			createdAt: string;
+			email: string;
+			id: string;
+			/** Format: date-time */
+			lastLoginAt?: string;
+			name: string;
+			/** @enum {string} */
+			role: 'admin' | 'member';
+			/**
+			 * @description pending: never logged in
+			 * @enum {string}
+			 */
+			status: 'pending' | 'active' | 'deactivated';
+		};
+		UserList: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/UserList.json
+			 */
+			readonly $schema?: string;
+			users: components['schemas']['User'][] | null;
 		};
 		Version: {
 			/**
@@ -1279,6 +1389,132 @@ export interface operations {
 				};
 				content: {
 					'text/plain': string;
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'list-users': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['UserList'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'create-user': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['CreateUserInputBody'];
+			};
+		};
+		responses: {
+			/** @description Created */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['User'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'delete-user': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'update-user': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['UpdateUserInputBody'];
+			};
+		};
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['User'];
 				};
 			};
 			/** @description Error */

@@ -79,3 +79,36 @@ func TestEnsureAdmin(t *testing.T) {
 		t.Fatalf("duplicates: %d", len(all))
 	}
 }
+
+func TestUpdateAndDeleteKeepAnAdmin(t *testing.T) {
+	s := newService(t)
+	ctx := context.Background()
+	root, _, _ := s.EnsureAdmin(ctx, "root@x.test")
+	m, _ := s.Create(ctx, "m@x.test", "", store.RoleMember)
+
+	member, off := store.RoleMember, false
+	if _, err := s.Update(ctx, root.ID, Patch{Role: &member}); !errors.Is(err, ErrLastAdmin) {
+		t.Fatalf("demote last admin: %v", err)
+	}
+	if _, err := s.Update(ctx, root.ID, Patch{Active: &off}); !errors.Is(err, ErrLastAdmin) {
+		t.Fatalf("deactivate last admin: %v", err)
+	}
+	if err := s.Delete(ctx, root.ID); !errors.Is(err, ErrLastAdmin) {
+		t.Fatalf("delete last admin: %v", err)
+	}
+
+	admin, name := store.RoleAdmin, " Mia "
+	if u, err := s.Update(ctx, m.ID, Patch{Role: &admin, Name: &name}); err != nil || u.Role != store.RoleAdmin || u.Name != "Mia" {
+		t.Fatalf("promote: %+v %v", u, err)
+	}
+	if _, err := s.Update(ctx, root.ID, Patch{Role: &member}); err != nil {
+		t.Fatalf("demote with another admin: %v", err)
+	}
+	bad := store.Role("owner")
+	if _, err := s.Update(ctx, m.ID, Patch{Role: &bad}); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("bad role: %v", err)
+	}
+	if err := s.Delete(ctx, root.ID); err != nil {
+		t.Fatal(err)
+	}
+}

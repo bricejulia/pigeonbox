@@ -72,6 +72,7 @@ func New(mux *http.ServeMux, d Deps) huma.API {
 	registerAuth(a, d)
 	registerLogin(a, d)
 	registerMembers(a, d)
+	registerUsers(a, d)
 	documentSecurity(a)
 	return a
 }
