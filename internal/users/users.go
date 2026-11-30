@@ -121,7 +121,7 @@ func (s *Service) Update(ctx context.Context, id string, p Patch) (*store.User, 
 	if p.Active != nil {
 		u.Active = *p.Active
 	}
-	if wasActiveAdmin && !(u.Active && u.Role == store.RoleAdmin) {
+	if wasActiveAdmin && (!u.Active || u.Role != store.RoleAdmin) {
 		if err := s.requireOtherAdmin(ctx, u.ID); err != nil {
 			return nil, err
 		}
