@@ -1,0 +1,7 @@
+From: broken@app.test
+To: not an address,,, <<
+Subject: Broken multipart
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="nope"
+
+no boundary ever appears

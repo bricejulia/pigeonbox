@@ -40,7 +40,9 @@ func (s *MessageStore) Insert(ctx context.Context, m *store.Message) error {
 	if m.ReceivedAt.IsZero() {
 		m.ReceivedAt = time.Now().UTC().Truncate(time.Millisecond)
 	}
-	m.HasAttachments = m.HasAttachments || len(m.Attachments) > 0
+	for _, a := range m.Attachments {
+		m.HasAttachments = m.HasAttachments || !a.Inline
+	}
 
 	jsons := make([]string, 5)
 	for i, v := range []any{m.From, m.To, m.Cc, m.Bcc, m.EnvelopeRcpt} {

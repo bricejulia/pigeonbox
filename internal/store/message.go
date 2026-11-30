@@ -66,7 +66,8 @@ type MessagePage struct {
 // MessageStore persists message metadata.
 type MessageStore interface {
 	// Insert stores m and its attachments. ID, attachment IDs and
-	// ReceivedAt are set when empty.
+	// ReceivedAt are set when empty. HasAttachments is set when any
+	// attachment is not inline.
 	Insert(ctx context.Context, m *Message) error
 	// Get returns a message with its attachments.
 	Get(ctx context.Context, id string) (*Message, error)
