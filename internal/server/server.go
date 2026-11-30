@@ -20,6 +20,7 @@ import (
 	"github.com/bricejulia/pigeonbox/internal/store"
 	"github.com/bricejulia/pigeonbox/internal/store/sqlite"
 	"github.com/bricejulia/pigeonbox/internal/ui"
+	"github.com/bricejulia/pigeonbox/internal/users"
 	"github.com/bricejulia/pigeonbox/web"
 )
 
@@ -33,6 +34,7 @@ type App struct {
 	Messages *sqlite.MessageStore
 	Blobs    *sqlite.BlobStore
 	Inbox    *inbox.Service
+	Users    *users.Service
 }
 
 // Open opens the database and secret key in cfg.DataDir.
@@ -60,6 +62,7 @@ func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error
 		Messages: sqlite.NewMessageStore(db),
 		Blobs:    sqlite.NewBlobStore(db),
 		Inbox:    &inbox.Service{Inboxes: inboxes, Box: box},
+		Users:    &users.Service{Users: sqlite.NewUserStore(db)},
 	}, nil
 }
 
@@ -86,6 +89,9 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 		}
 	}()
 	log.Info("database ready", "dir", cfg.DataDir)
+	if err := seedAdmins(ctx, app.Users, cfg.AdminEmails, log); err != nil {
+		return err
+	}
 
 	httpLn, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
@@ -185,4 +191,22 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 	defer cancel()
 	shutdownErr := errors.Join(httpSrv.Shutdown(sctx), smtpSrv.Shutdown(sctx))
 	return errors.Join(runErr, shutdownErr)
+}
+
+// seedAdmins applies PIGEONBOX_ADMIN_EMAILS. It is idempotent, so running it
+// at every start (or on several replicas) is safe.
+func seedAdmins(ctx context.Context, svc *users.Service, emails []string, log *slog.Logger) error {
+	for _, email := range emails {
+		u, res, err := svc.EnsureAdmin(ctx, email)
+		if err != nil {
+			return fmt.Errorf("admin-emails: %w", err)
+		}
+		if res != users.Unchanged {
+			log.Info("admin user "+string(res), "email", u.Email, "pending", u.Pending())
+		}
+		if !u.Active {
+			log.Warn("admin from admin-emails is deactivated and cannot log in", "email", u.Email)
+		}
+	}
+	return nil
 }

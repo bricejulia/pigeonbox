@@ -35,6 +35,9 @@ type Config struct {
 	SMTPMaxMessageBytes int64
 	LogLevel            string
 	LogFormat           string
+	// AdminEmails are created or promoted to admin at every start; never
+	// demoted (removing an email from the list changes nothing).
+	AdminEmails []string
 	// SecretKey is read from PIGEONBOX_SECRET_KEY only (never a flag, so it
 	// does not show in process listings). Empty means use <data-dir>/secret.key.
 	SecretKey string
@@ -42,10 +45,13 @@ type Config struct {
 
 // Load parses args (without the program and subcommand name) on top of
 // environment variables read through getenv. Positional arguments after the
-// flags are returned in rest.
-func Load(name string, args []string, getenv func(string) string, stderr io.Writer) (c Config, rest []string, err error) {
+// flags are returned in rest. extra registers subcommand-specific flags.
+func Load(name string, args []string, getenv func(string) string, stderr io.Writer, extra ...func(*flag.FlagSet)) (c Config, rest []string, err error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	for _, f := range extra {
+		f(fs)
+	}
 
 	var envErrs []error
 	str := func(p *string, name, def, usage string) {
@@ -92,6 +98,9 @@ func Load(name string, args []string, getenv func(string) string, stderr io.Writ
 	str(&c.LogLevel, "log-level", "info", "log level: debug, info, warn, error")
 	str(&c.LogFormat, "log-format", "auto", "log format: auto (JSON unless TTY), json, text")
 
+	var adminEmails string
+	str(&adminEmails, "admin-emails", "", "comma-separated emails created or promoted to admin at start (never demoted)")
+
 	c.SecretKey = getenv(EnvPrefix + "SECRET_KEY")
 
 	if err := errors.Join(envErrs...); err != nil {
@@ -100,12 +109,17 @@ func Load(name string, args []string, getenv func(string) string, stderr io.Writ
 	if err := fs.Parse(args); err != nil {
 		return Config{}, nil, err
 	}
+	for e := range strings.SplitSeq(adminEmails, ",") {
+		if e = strings.TrimSpace(e); e != "" {
+			c.AdminEmails = append(c.AdminEmails, e)
+		}
+	}
 	return c, fs.Args(), c.validate()
 }
 
 // LoadFromOS is Load with the process environment.
-func LoadFromOS(name string, args []string) (Config, []string, error) {
-	return Load(name, args, os.Getenv, os.Stderr)
+func LoadFromOS(name string, args []string, extra ...func(*flag.FlagSet)) (Config, []string, error) {
+	return Load(name, args, os.Getenv, os.Stderr, extra...)
 }
 
 func (c Config) validate() error {

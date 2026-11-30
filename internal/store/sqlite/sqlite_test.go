@@ -179,3 +179,44 @@ func TestMigrateRejectsBadNames(t *testing.T) {
 		}
 	}
 }
+
+// TestPendingUsersMigrationKeepsChildren checks that rebuilding users in 0002
+// does not cascade-delete sessions or grants.
+func TestPendingUsersMigrationKeepsChildren(t *testing.T) {
+	ctx := context.Background()
+	db := rawDB(t)
+	init, err := migrationsFS.ReadFile("migrations/0001_init.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, db, fstest.MapFS{"0001_init.sql": {Data: init}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO users (id, oidc_issuer, oidc_subject, email, created_at) VALUES ('u1', 'iss', 'sub', 'a@x.test', 1)`,
+		`INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at) VALUES (x'01', 'u1', 1, 1, 2)`,
+		`INSERT INTO inboxes (id, name, smtp_username, smtp_password_enc, created_at, updated_at) VALUES ('i1', 'I', 'su', x'00', 1, 1)`,
+		`INSERT INTO inbox_grants (inbox_id, user_id, role, created_at) VALUES ('i1', 'u1', 'viewer', 1)`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM sessions) + (SELECT count(*) FROM inbox_grants)`).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("children lost: %d %v", n, err)
+	}
+	// Pending users (no OIDC identity) are now allowed, several at once.
+	for _, id := range []string{"u2", "u3"} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO users (id, email, created_at) VALUES (?, ?, 1)`, id, id+"@x.test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Foreign keys are enforced again after the migration.
+	if _, err := db.ExecContext(ctx, `INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at) VALUES (x'02', 'nope', 1, 1, 2)`); err == nil {
+		t.Fatal("foreign keys not re-enabled")
+	}
+}

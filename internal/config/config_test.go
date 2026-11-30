@@ -99,3 +99,11 @@ func TestSize(t *testing.T) {
 		t.Error("bad env size should fail")
 	}
 }
+
+func TestAdminEmails(t *testing.T) {
+	env := map[string]string{"PIGEONBOX_ADMIN_EMAILS": " a@x.test, ,b@x.test "}
+	c, _, err := Load("serve", nil, func(k string) string { return env[k] }, io.Discard)
+	if err != nil || len(c.AdminEmails) != 2 || c.AdminEmails[0] != "a@x.test" || c.AdminEmails[1] != "b@x.test" {
+		t.Fatalf("%q %v", c.AdminEmails, err)
+	}
+}
