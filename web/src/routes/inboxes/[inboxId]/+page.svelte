@@ -1,17 +1,12 @@
 <script lang="ts">
-	import { page } from '$app/state';
-	import { inboxes } from '#lib/stores/inboxes.svelte.js';
-
-	const inbox = $derived(inboxes.byId(page.params.inboxId));
+	import MailOpen from '@lucide/svelte/icons/mail-open';
 </script>
 
-<svelte:head><title>{inbox ? `${inbox.name} · pigeonbox` : 'pigeonbox'}</title></svelte:head>
-
-<div class="flex flex-1 flex-col">
-	<header class="flex h-12 items-center border-b px-4">
-		<h1 class="truncate font-semibold">{inbox?.name ?? ''}</h1>
-	</header>
-	{#if inboxes.loaded && !inbox}
-		<p class="m-auto text-muted-foreground">Inbox not found.</p>
-	{/if}
+<div class="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
+	<MailOpen class="size-8" />
+	<p>Select a message</p>
+	<p class="text-xs">
+		<kbd class="rounded border px-1">j</kbd> / <kbd class="rounded border px-1">k</kbd> to navigate,
+		<kbd class="rounded border px-1">/</kbd> to search
+	</p>
 </div>

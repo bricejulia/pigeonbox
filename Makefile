@@ -1,7 +1,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: all build web gen test lint vuln clean dev
+.PHONY: all build web gen test lint vuln clean dev seed
 
 all: web build
 
@@ -33,6 +33,10 @@ vuln:
 ## dev: run the server with text logs (use `cd web && bun run dev` for the UI)
 dev:
 	go run ./cmd/pigeonbox serve --log-format text --log-level debug
+
+## seed: create an inbox and send test emails to a running server (`make dev`)
+seed:
+	./scripts/seed.sh $(INBOX)
 
 clean:
 	rm -rf bin web/build/app

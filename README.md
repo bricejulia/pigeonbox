@@ -40,6 +40,7 @@ make web build        # build the UI, then the binary (UI embedded)
 ./bin/pigeonbox serve # http://localhost:8025, API docs at /api/docs
 
 make dev              # run the server from source
+make seed             # (server running) create an inbox, send test emails via curl
 cd web && bun run dev # UI with hot reload, proxies /api to :8025
 
 make test lint vuln   # what CI runs

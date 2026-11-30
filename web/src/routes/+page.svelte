@@ -7,8 +7,7 @@
 	// Open the first inbox; stay here only when there is none.
 	$effect(() => {
 		const first = inboxes.list[0];
-		if (first)
-			void goto(resolve('/inboxes/[inboxId]', { inboxId: first.id }), { replaceState: true });
+		if (first) void goto(resolve('/inboxes/[inboxId]', { inboxId: first.id }), { replace: true });
 	});
 </script>
 

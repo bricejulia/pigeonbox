@@ -5,14 +5,18 @@
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import { inboxes } from '#lib/stores/inboxes.svelte.js';
 	import ThemeToggle from '#lib/components/theme-toggle.svelte';
-	import LiveIndicator from './live-indicator.svelte';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 </script>
 
-<aside class="flex w-60 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground">
-	<a href={resolve('/')} class="flex h-12 items-center gap-2 border-b px-4">
-		<Bird class="size-5" />
-		<span class="font-semibold tracking-tight">pigeonbox</span>
+<!-- Icon rail below md, full sidebar from md. -->
+<aside class="flex w-14 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground md:w-60">
+	<a
+		href={resolve('/')}
+		class="flex h-12 items-center gap-2 border-b px-4 max-md:justify-center max-md:px-0"
+		aria-label="pigeonbox"
+	>
+		<Bird class="size-5 shrink-0" />
+		<span class="font-semibold tracking-tight max-md:hidden">pigeonbox</span>
 	</a>
 
 	<div
@@ -26,24 +30,32 @@
 				<Skeleton class="my-1 h-7 w-full" />
 			{/each}
 		{:else if inboxes.list.length === 0}
-			<p class="px-2 py-1.5 text-xs text-muted-foreground">No inboxes yet.</p>
+			<p class="px-2 py-1.5 text-xs text-muted-foreground max-md:hidden">No inboxes yet.</p>
 		{/if}
 		{#each inboxes.list as inbox (inbox.id)}
 			{@const active = page.params.inboxId === inbox.id}
 			<a
 				href={resolve('/inboxes/[inboxId]', { inboxId: inbox.id })}
 				aria-current={active ? 'page' : undefined}
+				aria-label="{inbox.name}{inbox.unreadCount ? `, ${inbox.unreadCount} unread` : ''}"
+				title={inbox.name}
 				class={[
-					'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-sidebar-accent',
+					'relative flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-sidebar-accent max-md:justify-center',
 					active && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
 				]}
 			>
-				<InboxIcon class="size-4 shrink-0 text-muted-foreground" />
-				<span class="truncate">{inbox.name}</span>
+				<InboxIcon class="size-4 shrink-0 text-muted-foreground max-md:hidden" />
+				<span
+					class="grid size-7 place-items-center rounded-md bg-muted text-xs font-semibold uppercase md:hidden"
+					aria-hidden="true"
+				>
+					{inbox.name.slice(0, 2)}
+				</span>
+				<span class="truncate max-md:hidden">{inbox.name}</span>
 				{#if inbox.unreadCount > 0}
 					<span
-						class="ml-auto rounded-full bg-primary px-1.5 text-[11px] leading-5 font-medium text-primary-foreground tabular-nums"
-						aria-label="{inbox.unreadCount} unread"
+						class="ml-auto rounded-full bg-primary px-1.5 text-[11px] leading-5 font-medium text-primary-foreground tabular-nums max-md:absolute max-md:top-0 max-md:right-0 max-md:px-1 max-md:text-[10px] max-md:leading-4"
+						aria-hidden="true"
 					>
 						{inbox.unreadCount > 999 ? '999+' : inbox.unreadCount}
 					</span>
@@ -52,8 +64,7 @@
 		{/each}
 	</nav>
 
-	<div class="flex items-center justify-between border-t px-3 py-2">
-		<LiveIndicator />
+	<div class="flex items-center justify-end border-t px-3 py-2 max-md:justify-center">
 		<ThemeToggle />
 	</div>
 </aside>
