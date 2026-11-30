@@ -49,6 +49,11 @@ var permissions = map[string]Permission{
 	// Read state is shared and part of reading: viewers may set it.
 	"set-message-read": PermMessageView,
 	"delete-message":   PermMessageManage,
+
+	"list-inbox-members":  PermInboxManage,
+	"add-inbox-member":    PermInboxManage,
+	"set-inbox-member":    PermInboxManage,
+	"remove-inbox-member": PermInboxManage,
 }
 
 func permissionOf(op *huma.Operation) (Permission, bool) {

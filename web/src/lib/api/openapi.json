@@ -1,6 +1,29 @@
 {
 	"components": {
 		"schemas": {
+			"AddMemberInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/AddMemberInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"email": {
+						"description": "Email of an existing (invited) user",
+						"format": "email",
+						"type": "string"
+					},
+					"role": {
+						"enum": ["viewer", "manager"],
+						"type": "string"
+					}
+				},
+				"required": ["email", "role"],
+				"type": "object"
+			},
 			"Address": {
 				"additionalProperties": false,
 				"properties": {
@@ -152,6 +175,45 @@
 				"required": ["inboxes"],
 				"type": "object"
 			},
+			"InboxMember": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/InboxMember.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"active": {
+						"description": "False for deactivated users",
+						"type": "boolean"
+					},
+					"createdAt": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"email": {
+						"type": "string"
+					},
+					"grantedBy": {
+						"description": "User ID of who granted the access",
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"role": {
+						"enum": ["viewer", "manager"],
+						"type": "string"
+					},
+					"userId": {
+						"type": "string"
+					}
+				},
+				"required": ["userId", "email", "name", "role", "active", "createdAt"],
+				"type": "object"
+			},
 			"InboxSummary": {
 				"additionalProperties": false,
 				"properties": {
@@ -208,6 +270,26 @@
 					}
 				},
 				"required": ["id", "email", "name", "role", "authMode"],
+				"type": "object"
+			},
+			"MemberList": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/MemberList.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"members": {
+						"items": {
+							"$ref": "#/components/schemas/InboxMember"
+						},
+						"type": ["array", "null"]
+					}
+				},
+				"required": ["members"],
 				"type": "object"
 			},
 			"MessageCreatedEvent": {
@@ -476,6 +558,24 @@
 					"isRead",
 					"receivedAt"
 				],
+				"type": "object"
+			},
+			"SetMemberInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/schemas/SetMemberInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"role": {
+						"enum": ["viewer", "manager"],
+						"type": "string"
+					}
+				},
+				"required": ["role"],
 				"type": "object"
 			},
 			"SetReadInputBody": {
@@ -954,6 +1054,209 @@
 				],
 				"summary": "List the caller's inboxes with unread counts",
 				"tags": ["Inboxes"]
+			}
+		},
+		"/api/v1/inboxes/{inboxId}/members": {
+			"get": {
+				"description": "Admins have access to every inbox and are not listed.",
+				"operationId": "list-inbox-members",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "inboxId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MemberList"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "List who can access an inbox",
+				"tags": ["Members"]
+			},
+			"post": {
+				"description": "The user must already exist (invite-only: an admin creates users). Replaces an existing role.",
+				"operationId": "add-inbox-member",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "inboxId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AddMemberInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/InboxMember"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "Give a user access to an inbox",
+				"tags": ["Members"]
+			}
+		},
+		"/api/v1/inboxes/{inboxId}/members/{userId}": {
+			"delete": {
+				"operationId": "remove-inbox-member",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "inboxId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "userId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "No Content"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "Revoke a user's access to an inbox",
+				"tags": ["Members"]
+			},
+			"put": {
+				"operationId": "set-inbox-member",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "inboxId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "userId",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SetMemberInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/InboxMember"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"security": [
+					{
+						"session": []
+					}
+				],
+				"summary": "Change a member's role",
+				"tags": ["Members"]
 			}
 		},
 		"/api/v1/inboxes/{inboxId}/messages": {

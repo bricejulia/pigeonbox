@@ -121,6 +121,48 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/inboxes/{inboxId}/members': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List who can access an inbox
+		 * @description Admins have access to every inbox and are not listed.
+		 */
+		get: operations['list-inbox-members'];
+		put?: never;
+		/**
+		 * Give a user access to an inbox
+		 * @description The user must already exist (invite-only: an admin creates users). Replaces an existing role.
+		 */
+		post: operations['add-inbox-member'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/inboxes/{inboxId}/members/{userId}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		/** Change a member's role */
+		put: operations['set-inbox-member'];
+		post?: never;
+		/** Revoke a user's access to an inbox */
+		delete: operations['remove-inbox-member'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/inboxes/{inboxId}/messages': {
 		parameters: {
 			query?: never;
@@ -278,6 +320,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		AddMemberInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/AddMemberInputBody.json
+			 */
+			readonly $schema?: string;
+			/**
+			 * Format: email
+			 * @description Email of an existing (invited) user
+			 */
+			email: string;
+			/** @enum {string} */
+			role: 'viewer' | 'manager';
+		};
 		Address: {
 			address: string;
 			name?: string;
@@ -359,6 +416,25 @@ export interface components {
 			readonly $schema?: string;
 			inboxes: components['schemas']['InboxSummary'][] | null;
 		};
+		InboxMember: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/InboxMember.json
+			 */
+			readonly $schema?: string;
+			/** @description False for deactivated users */
+			active: boolean;
+			/** Format: date-time */
+			createdAt: string;
+			email: string;
+			/** @description User ID of who granted the access */
+			grantedBy?: string;
+			name: string;
+			/** @enum {string} */
+			role: 'viewer' | 'manager';
+			userId: string;
+		};
 		InboxSummary: {
 			/** Format: date-time */
 			createdAt: string;
@@ -389,6 +465,15 @@ export interface components {
 			name: string;
 			/** @enum {string} */
 			role: 'admin' | 'member';
+		};
+		MemberList: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/MemberList.json
+			 */
+			readonly $schema?: string;
+			members: components['schemas']['InboxMember'][] | null;
 		};
 		MessageCreatedEvent: {
 			message: components['schemas']['MessageSummary'];
@@ -483,6 +568,16 @@ export interface components {
 			size: number;
 			subject: string;
 			to: components['schemas']['Address'][] | null;
+		};
+		SetMemberInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/schemas/SetMemberInputBody.json
+			 */
+			readonly $schema?: string;
+			/** @enum {string} */
+			role: 'viewer' | 'manager';
 		};
 		SetReadInputBody: {
 			/**
@@ -752,6 +847,138 @@ export interface operations {
 				content: {
 					'application/json': components['schemas']['InboxList'];
 				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'list-inbox-members': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				inboxId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['MemberList'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'add-inbox-member': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				inboxId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['AddMemberInputBody'];
+			};
+		};
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['InboxMember'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'set-inbox-member': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				inboxId: string;
+				userId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['SetMemberInputBody'];
+			};
+		};
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['InboxMember'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	'remove-inbox-member': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				inboxId: string;
+				userId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
 			};
 			/** @description Error */
 			default: {

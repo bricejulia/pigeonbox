@@ -36,6 +36,7 @@ func newEnv(t *testing.T) *env {
 		Messages: sqlite.NewMessageStore(db),
 		Blobs:    sqlite.NewBlobStore(db),
 		Grants:   sqlite.NewGrantStore(db),
+		Users:    sqlite.NewUserStore(db),
 		Events:   events.New(),
 		Auth:     &auth.Authenticator{Mode: auth.ModeNone},
 	}
