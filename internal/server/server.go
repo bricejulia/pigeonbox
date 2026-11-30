@@ -1,4 +1,5 @@
-// Package server wires the HTTP listener and its lifecycle.
+// Package server wires storage, the HTTP and SMTP listeners, and their
+// lifecycle.
 package server
 
 import (
@@ -12,12 +13,56 @@ import (
 
 	"github.com/bricejulia/pigeonbox/internal/api"
 	"github.com/bricejulia/pigeonbox/internal/config"
+	"github.com/bricejulia/pigeonbox/internal/inbox"
+	"github.com/bricejulia/pigeonbox/internal/secret"
+	"github.com/bricejulia/pigeonbox/internal/smtp"
 	"github.com/bricejulia/pigeonbox/internal/store/sqlite"
 	"github.com/bricejulia/pigeonbox/internal/ui"
 	"github.com/bricejulia/pigeonbox/web"
 )
 
 const shutdownTimeout = 15 * time.Second
+
+// App holds opened storage and services. It is shared by the server and CLI
+// commands that work on the data directory.
+type App struct {
+	DB       *sqlite.DB
+	Inboxes  *sqlite.InboxStore
+	Messages *sqlite.MessageStore
+	Blobs    *sqlite.BlobStore
+	Inbox    *inbox.Service
+}
+
+// Open opens the database and secret key in cfg.DataDir.
+func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error) {
+	db, err := sqlite.Open(ctx, cfg.DataDir)
+	if err != nil {
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+	box, src, err := secret.Load(cfg.DataDir, cfg.SecretKey)
+	if err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("load secret key: %w", err)
+	}
+	switch src {
+	case secret.SourceGenerated:
+		log.Warn("generated a new secret key; back it up with the database", "file", cfg.DataDir+"/"+secret.KeyFileName)
+	default:
+		log.Debug("secret key loaded", "source", src)
+	}
+
+	inboxes := sqlite.NewInboxStore(db)
+	return &App{
+		DB:       db,
+		Inboxes:  inboxes,
+		Messages: sqlite.NewMessageStore(db),
+		Blobs:    sqlite.NewBlobStore(db),
+		Inbox:    &inbox.Service{Inboxes: inboxes, Box: box},
+	}, nil
+}
+
+// Close releases storage.
+func (a *App) Close() error { return a.DB.Close() }
 
 // Handler builds the root HTTP handler: API routes plus the embedded UI.
 func Handler(d api.Deps) http.Handler {
@@ -27,54 +72,77 @@ func Handler(d api.Deps) http.Handler {
 	return mux
 }
 
-// Run serves until ctx is cancelled, then shuts down gracefully.
+// Run serves HTTP and SMTP until ctx is cancelled, then shuts both down.
 func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logger) error {
-	db, err := sqlite.Open(ctx, cfg.DataDir)
+	app, err := Open(ctx, cfg, log)
 	if err != nil {
-		return fmt.Errorf("open database: %w", err)
+		return err
 	}
 	defer func() {
-		if err := db.Close(); err != nil {
+		if err := app.Close(); err != nil {
 			log.Error("close database", "err", err)
 		}
 	}()
 	log.Info("database ready", "dir", cfg.DataDir)
 
-	ln, err := net.Listen("tcp", cfg.HTTPAddr)
+	httpLn, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listen http: %w", err)
 	}
+	smtpLn, err := net.Listen("tcp", cfg.SMTPAddr)
+	if err != nil {
+		_ = httpLn.Close()
+		return fmt.Errorf("listen smtp: %w", err)
+	}
 
-	srv := &http.Server{
+	httpSrv := &http.Server{
 		Handler: Handler(api.Deps{
 			Version:   version,
-			Readiness: []api.ReadinessCheck{db.Ping},
+			Readiness: []api.ReadinessCheck{app.DB.Ping},
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
+	smtpSrv := smtp.New(smtp.Config{
+		Addr:            cfg.SMTPAddr,
+		Domain:          "pigeonbox",
+		MaxMessageBytes: 25 << 20,
+	}, smtp.Deps{
+		Inboxes:  app.Inboxes,
+		Messages: app.Messages,
+		Blobs:    app.Blobs,
+		Creds:    app.Inbox,
+		Log:      log,
+	})
 
-	errc := make(chan error, 1)
+	errc := make(chan error, 2)
 	go func() {
-		log.Info("http listening", "addr", ln.Addr().String())
-		errc <- srv.Serve(ln)
+		log.Info("http listening", "addr", httpLn.Addr().String())
+		if err := httpSrv.Serve(httpLn); !errors.Is(err, http.ErrServerClosed) {
+			errc <- fmt.Errorf("http: %w", err)
+			return
+		}
+		errc <- nil
+	}()
+	go func() {
+		if err := smtpSrv.Serve(smtpLn); err != nil {
+			errc <- fmt.Errorf("smtp: %w", err)
+			return
+		}
+		errc <- nil
 	}()
 
+	var runErr error
 	select {
-	case err := <-errc:
-		return err
+	case runErr = <-errc:
+		// One listener failed: shut down the other.
 	case <-ctx.Done():
 	}
 
 	log.Info("shutting down")
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
-	if err := srv.Shutdown(sctx); err != nil {
-		return fmt.Errorf("shutdown: %w", err)
-	}
-	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	shutdownErr := errors.Join(httpSrv.Shutdown(sctx), smtpSrv.Shutdown(sctx))
+	return errors.Join(runErr, shutdownErr)
 }

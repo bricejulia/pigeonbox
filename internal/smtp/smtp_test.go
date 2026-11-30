@@ -1,0 +1,249 @@
+package smtp
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	netsmtp "net/smtp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/bricejulia/pigeonbox/internal/inbox"
+	"github.com/bricejulia/pigeonbox/internal/secret"
+	"github.com/bricejulia/pigeonbox/internal/store"
+	"github.com/bricejulia/pigeonbox/internal/store/sqlite"
+)
+
+type env struct {
+	addr     string
+	messages *sqlite.MessageStore
+	blobs    *sqlite.BlobStore
+	inboxes  *inbox.Service
+
+	mu       sync.Mutex
+	notified []*store.Message
+}
+
+func start(t *testing.T) *env {
+	t.Helper()
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	box, _ := secret.New(bytes.Repeat([]byte{9}, secret.KeySize))
+
+	e := &env{
+		messages: sqlite.NewMessageStore(db),
+		blobs:    sqlite.NewBlobStore(db),
+		inboxes:  &inbox.Service{Inboxes: sqlite.NewInboxStore(db), Box: box},
+	}
+	srv := New(Config{Domain: "test", MaxMessageBytes: 1 << 20}, Deps{
+		Inboxes:  e.inboxes.Inboxes,
+		Messages: e.messages,
+		Blobs:    e.blobs,
+		Creds:    e.inboxes,
+		Log:      slog.New(slog.DiscardHandler),
+		OnMessage: func(m *store.Message) {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			e.notified = append(e.notified, m)
+		},
+	})
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.addr = ln.Addr().String()
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+	})
+	return e
+}
+
+func (e *env) newInbox(t *testing.T, name string) (*store.Inbox, inbox.Credentials) {
+	t.Helper()
+	in, creds, err := e.inboxes.Create(context.Background(), name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return in, creds
+}
+
+func (e *env) list(t *testing.T, inboxID string) []store.Message {
+	t.Helper()
+	p, err := e.messages.List(context.Background(), store.ListQuery{InboxID: inboxID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p.Messages
+}
+
+const ticketMail = "From: \"Korus\" <noreply@app.test>\r\n" +
+	"To: bob@example.com\r\n" +
+	"Subject: Your tickets\r\n" +
+	"Date: Sun, 29 Nov 2026 10:42:07 +0100\r\n" +
+	"Message-ID: <t1@app.test>\r\n" +
+	"MIME-Version: 1.0\r\n" +
+	"Content-Type: multipart/mixed; boundary=b\r\n\r\n" +
+	"--b\r\nContent-Type: text/plain\r\n\r\nHello\r\n" +
+	"--b\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=t.pdf\r\n\r\n%PDF-1.4\r\n" +
+	"--b--\r\n"
+
+func send(addr string, auth netsmtp.Auth, from string, to []string, msg string) error {
+	return netsmtp.SendMail(addr, auth, from, to, []byte(msg))
+}
+
+func TestDeliversToAuthenticatedInbox(t *testing.T) {
+	e := start(t)
+	staging, sc := e.newInbox(t, "Staging")
+	other, _ := e.newInbox(t, "Other")
+
+	auth := netsmtp.PlainAuth("", sc.Username, sc.Password, "127.0.0.1")
+	err := send(e.addr, auth, "bounce@app.test", []string{"bob@example.com", "audit@acme.test"}, ticketMail)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	msgs := e.list(t, staging.ID)
+	if len(msgs) != 1 {
+		t.Fatalf("staging has %d messages", len(msgs))
+	}
+	if n := len(e.list(t, other.ID)); n != 0 {
+		t.Fatalf("other inbox got %d messages", n)
+	}
+
+	m, err := e.messages.Get(context.Background(), msgs[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Subject != "Your tickets" || m.From[0].Name != "Korus" || m.EnvelopeFrom != "bounce@app.test" ||
+		len(m.EnvelopeRcpt) != 2 || !m.HasAttachments || m.SentAt == nil {
+		t.Fatalf("parsed fields: %+v", m)
+	}
+	if len(m.Bcc) != 1 || m.Bcc[0].Address != "audit@acme.test" {
+		t.Fatalf("envelope-only recipient should be Bcc: %+v", m.Bcc)
+	}
+	if len(m.Attachments) != 1 || m.Attachments[0].Filename != "t.pdf" {
+		t.Fatalf("attachments: %+v", m.Attachments)
+	}
+
+	rc, err := e.blobs.Get(context.Background(), m.BlobKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(rc)
+	_ = rc.Close()
+	if !strings.Contains(string(raw), "Subject: Your tickets") {
+		t.Fatal("raw source not stored")
+	}
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if len(e.notified) != 1 || e.notified[0].ID != m.ID {
+		t.Fatalf("OnMessage not called: %v", e.notified)
+	}
+}
+
+// loginAuth implements AUTH LOGIN for net/smtp.
+type loginAuth struct{ user, pass string }
+
+func (a loginAuth) Start(*netsmtp.ServerInfo) (string, []byte, error) { return "LOGIN", nil, nil }
+
+func (a loginAuth) Next(fromServer []byte, more bool) ([]byte, error) {
+	if !more {
+		return nil, nil
+	}
+	switch string(fromServer) {
+	case "Username:":
+		return []byte(a.user), nil
+	case "Password:":
+		return []byte(a.pass), nil
+	}
+	return nil, errors.New("unexpected challenge " + string(fromServer))
+}
+
+func TestAuthLogin(t *testing.T) {
+	e := start(t)
+	in, c := e.newInbox(t, "Login")
+	if err := send(e.addr, loginAuth{c.Username, c.Password}, "a@app.test", []string{"b@example.com"}, "Subject: hi\r\n\r\nbody\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(e.list(t, in.ID)); n != 1 {
+		t.Fatalf("got %d messages", n)
+	}
+}
+
+func TestAuthFailures(t *testing.T) {
+	e := start(t)
+	in, c := e.newInbox(t, "Secure")
+
+	cases := map[string]netsmtp.Auth{
+		"wrong password": netsmtp.PlainAuth("", c.Username, c.Password+"x", "127.0.0.1"),
+		"unknown user":   netsmtp.PlainAuth("", "nobody", c.Password, "127.0.0.1"),
+	}
+	for name, auth := range cases {
+		err := send(e.addr, auth, "a@app.test", []string{"b@example.com"}, "Subject: x\r\n\r\nx\r\n")
+		if err == nil || !strings.Contains(err.Error(), "535") {
+			t.Errorf("%s: want 535, got %v", name, err)
+		}
+	}
+
+	err := send(e.addr, nil, "a@app.test", []string{"b@example.com"}, "Subject: x\r\n\r\nx\r\n")
+	if err == nil || !strings.Contains(err.Error(), "530") {
+		t.Errorf("no auth: want 530, got %v", err)
+	}
+	if n := len(e.list(t, in.ID)); n != 0 {
+		t.Fatalf("rejected mail stored: %d", n)
+	}
+}
+
+func TestMultipleMessagesPerSession(t *testing.T) {
+	e := start(t)
+	in, c := e.newInbox(t, "Batch")
+
+	cl, err := netsmtp.Dial(e.addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cl.Close() }()
+	if err := cl.Auth(netsmtp.PlainAuth("", c.Username, c.Password, "127.0.0.1")); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		if err := cl.Mail("a@app.test"); err != nil {
+			t.Fatal(err)
+		}
+		if err := cl.Rcpt("b@example.com"); err != nil {
+			t.Fatal(err)
+		}
+		w, err := cl.Data()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.WriteString(w, "Subject: n"+string(rune('0'+i))+"\r\n\r\nx\r\n")
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = cl.Quit()
+
+	msgs := e.list(t, in.ID)
+	if len(msgs) != 3 {
+		t.Fatalf("got %d messages", len(msgs))
+	}
+	for _, m := range msgs {
+		if len(m.EnvelopeRcpt) != 1 {
+			t.Fatalf("envelope leaked across messages: %v", m.EnvelopeRcpt)
+		}
+	}
+}
