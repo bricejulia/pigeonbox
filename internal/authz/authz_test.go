@@ -33,3 +33,19 @@ func TestCan(t *testing.T) {
 		t.Fatal("Role")
 	}
 }
+
+func TestTokenNarrowing(t *testing.T) {
+	member := &Access{Roles: map[string]store.InboxRole{"a": store.InboxManager, "b": store.InboxManager}}
+	scoped := *member
+	scoped.Only = map[string]bool{"a": true, "x": true}
+	if !scoped.Can("a", Manage) || scoped.Can("b", View) || scoped.Can("x", View) {
+		t.Fatal("scope must narrow, never widen (x is not granted to the owner)")
+	}
+	ro := Access{Admin: true, ReadOnly: true}
+	if !ro.Can("any", View) || ro.Can("any", Manage) || ro.Role("any") != store.InboxViewer || !ro.Narrowed() {
+		t.Fatal("read-only admin token")
+	}
+	if member.Narrowed() {
+		t.Fatal("session access is not narrowed")
+	}
+}

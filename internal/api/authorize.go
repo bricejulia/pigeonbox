@@ -107,6 +107,10 @@ func authorize(a huma.API, d Deps) func(huma.Context, func(huma.Context)) {
 			return
 		}
 		ctx = huma.WithContext(ctx, authz.WithAccess(ctx.Context(), access))
+		if access.ReadOnly && ctx.Method() != http.MethodGet {
+			_ = huma.WriteErr(a, ctx, http.StatusForbidden, "read-only API token")
+			return
+		}
 
 		var (
 			inboxID string
@@ -126,6 +130,10 @@ func authorize(a huma.API, d Deps) func(huma.Context, func(huma.Context)) {
 			next(ctx)
 			return
 		case PermAdmin:
+			if access.Narrowed() {
+				_ = huma.WriteErr(a, ctx, http.StatusForbidden, "admin operations need an unrestricted token or the web UI")
+				return
+			}
 			if !access.Admin {
 				_ = huma.WriteErr(a, ctx, http.StatusForbidden, "admin only")
 				return

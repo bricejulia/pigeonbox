@@ -277,7 +277,7 @@ export interface paths {
 		};
 		/**
 		 * Get a message with headers and attachment list
-		 * @description Opening a message marks it read unless mark_read=false.
+		 * @description Opening a message marks it read unless mark_read=false or the caller uses a read-only token.
 		 */
 		get: operations['get-message'];
 		put?: never;

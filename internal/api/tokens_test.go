@@ -123,3 +123,52 @@ func TestAPITokensDevMode(t *testing.T) {
 		t.Fatalf("dev list: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestTokenScopes(t *testing.T) {
+	ae := newAccessEnv(t)
+	staging := ae.stagingMsg.InboxID
+
+	// Scope cannot exceed the owner's access.
+	if rec := ae.call("POST", "/api/v1/tokens", `{"name":"x","inboxIds":["`+ae.other.ID+`"]}`, ae.manager); rec.Code != 422 {
+		t.Fatalf("scope beyond access: %d %s", rec.Code, rec.Body)
+	}
+
+	ro := ae.createToken(t, ae.manager, `{"name":"ro","readOnly":true}`)
+	if rec := ae.bearer("GET", "/api/v1/messages/"+ae.stagingMsg.ID, "", ro.Secret); rec.Code != 200 {
+		t.Fatalf("ro read: %d", rec.Code)
+	}
+	if m, _ := ae.deps.Messages.Get(t.Context(), ae.stagingMsg.ID); m.IsRead {
+		t.Fatal("read-only token marked the message read")
+	}
+	for _, c := range []struct{ method, path, body string }{
+		{"DELETE", "/api/v1/messages/" + ae.stagingMsg.ID, ""},
+		{"PUT", "/api/v1/messages/" + ae.stagingMsg.ID + "/read", `{"isRead":true}`},
+		{"DELETE", "/api/v1/inboxes/" + staging + "/messages", ""},
+	} {
+		if rec := ae.bearer(c.method, c.path, c.body, ro.Secret); rec.Code != 403 {
+			t.Errorf("ro %s %s: %d", c.method, c.path, rec.Code)
+		}
+	}
+	var list InboxList
+	_ = json.Unmarshal(ae.bearer("GET", "/api/v1/inboxes", "", ro.Secret).Body.Bytes(), &list)
+	if len(list.Inboxes) != 1 || list.Inboxes[0].Role != "viewer" {
+		t.Fatalf("ro role: %+v", list.Inboxes)
+	}
+
+	// Admin's inbox-scoped token: only that inbox, no admin operations.
+	admin := adminCookie(t, ae)
+	scoped := ae.createToken(t, admin, `{"name":"staging only","inboxIds":["`+staging+`"]}`)
+	if rec := ae.bearer("GET", "/api/v1/inboxes/"+ae.other.ID+"/messages", "", scoped.Secret); rec.Code != 404 {
+		t.Fatalf("scoped other inbox: %d", rec.Code)
+	}
+	if rec := ae.bearer("DELETE", "/api/v1/messages/"+ae.stagingMsg.ID, "", scoped.Secret); rec.Code != 204 {
+		t.Fatalf("scoped manage in scope: %d", rec.Code)
+	}
+	if rec := ae.bearer("GET", "/api/v1/users", "", scoped.Secret); rec.Code != 403 {
+		t.Fatalf("scoped admin op: %d", rec.Code)
+	}
+	full := ae.createToken(t, admin, `{"name":"full"}`)
+	if rec := ae.bearer("GET", "/api/v1/users", "", full.Secret); rec.Code != 200 {
+		t.Fatalf("unrestricted admin token: %d", rec.Code)
+	}
+}

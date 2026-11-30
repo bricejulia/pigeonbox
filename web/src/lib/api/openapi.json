@@ -2362,7 +2362,7 @@
 				"tags": ["Messages"]
 			},
 			"get": {
-				"description": "Opening a message marks it read unless mark_read=false.",
+				"description": "Opening a message marks it read unless mark_read=false or the caller uses a read-only token.",
 				"operationId": "get-message",
 				"parameters": [
 					{

@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/bricejulia/pigeonbox/internal/auth"
+	"github.com/bricejulia/pigeonbox/internal/authz"
 	"github.com/bricejulia/pigeonbox/internal/store"
 )
 
@@ -146,8 +147,16 @@ func registerTokens(a huma.API, d Deps) {
 	})
 }
 
-// checkTokenInboxes is completed with scoping (#37).
-func checkTokenInboxes(context.Context, []string) error { return nil }
+// checkTokenInboxes refuses scopes beyond the caller's own access.
+func checkTokenInboxes(ctx context.Context, ids []string) error {
+	access := authz.FromContext(ctx)
+	for _, id := range ids {
+		if !access.Can(id, authz.View) {
+			return huma.Error422UnprocessableEntity("you have no access to inbox " + id)
+		}
+	}
+	return nil
+}
 
 func dedupe(ids []string) []string {
 	seen := map[string]bool{}
