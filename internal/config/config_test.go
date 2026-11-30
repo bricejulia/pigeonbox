@@ -72,3 +72,30 @@ func TestTLSOptions(t *testing.T) {
 		t.Fatal("invalid boolean env should fail")
 	}
 }
+
+func TestSize(t *testing.T) {
+	c, _, err := Load("serve", nil, env(nil), io.Discard)
+	if err != nil || c.SMTPMaxMessageBytes != 25<<20 {
+		t.Fatalf("default: %d %v", c.SMTPMaxMessageBytes, err)
+	}
+	c, _, err = Load("serve", []string{"--smtp-max-message-bytes", "512K"}, env(map[string]string{"PIGEONBOX_SMTP_MAX_MESSAGE_BYTES": "1G"}), io.Discard)
+	if err != nil || c.SMTPMaxMessageBytes != 512<<10 {
+		t.Fatalf("flag: %d %v", c.SMTPMaxMessageBytes, err)
+	}
+	for in, want := range map[string]int64{"1048576": 1 << 20, "10MB": 10 << 20, "2MiB": 2 << 20, "1g": 1 << 30} {
+		if got, err := parseSize(in); err != nil || got != want {
+			t.Errorf("parseSize(%q) = %d, %v", in, got, err)
+		}
+	}
+	for _, bad := range []string{"", "M", "-1", "1.5M", "ten"} {
+		if _, err := parseSize(bad); err == nil {
+			t.Errorf("parseSize(%q) should fail", bad)
+		}
+	}
+	if _, _, err := Load("serve", []string{"--smtp-max-message-bytes", "0"}, env(nil), io.Discard); err == nil {
+		t.Error("zero size should fail")
+	}
+	if _, _, err := Load("serve", nil, env(map[string]string{"PIGEONBOX_SMTP_MAX_MESSAGE_BYTES": "lots"}), io.Discard); err == nil {
+		t.Error("bad env size should fail")
+	}
+}

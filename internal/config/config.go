@@ -30,8 +30,11 @@ type Config struct {
 	SMTPTLSSelfSigned bool
 	// SMTPRequireTLS rejects AUTH before STARTTLS.
 	SMTPRequireTLS bool
-	LogLevel       string
-	LogFormat      string
+	// SMTPMaxMessageBytes is the global message size limit. Inboxes may
+	// lower it but not raise it.
+	SMTPMaxMessageBytes int64
+	LogLevel            string
+	LogFormat           string
 	// SecretKey is read from PIGEONBOX_SECRET_KEY only (never a flag, so it
 	// does not show in process listings). Empty means use <data-dir>/secret.key.
 	SecretKey string
@@ -44,6 +47,7 @@ func Load(name string, args []string, getenv func(string) string, stderr io.Writ
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
+	var envErrs []error
 	str := func(p *string, name, def, usage string) {
 		if v := getenv(envName(name)); v != "" {
 			def = v
@@ -54,7 +58,6 @@ func Load(name string, args []string, getenv func(string) string, stderr io.Writ
 	str(&c.HTTPAddr, "http-addr", ":8025", "HTTP listen address for UI, API and metrics")
 	str(&c.SMTPAddr, "smtp-addr", ":1025", "SMTP listen address")
 	str(&c.SMTPDefaultInbox, "smtp-default-inbox", "", "inbox name for mail sent without SMTP AUTH (created if missing); empty requires AUTH")
-	var envErrs []error
 	boolean := func(p *bool, name string, def bool, usage string) {
 		if v := getenv(envName(name)); v != "" {
 			b, err := strconv.ParseBool(v)
@@ -66,6 +69,21 @@ func Load(name string, args []string, getenv func(string) string, stderr io.Writ
 		fs.BoolVar(p, name, def, fmt.Sprintf("%s (env %s)", usage, envName(name)))
 	}
 
+	size := func(p *int64, name, def, usage string) {
+		if v := getenv(envName(name)); v != "" {
+			def = v
+		}
+		*p, _ = parseSize(def)
+		fs.Func(name, fmt.Sprintf("%s, e.g. 25M (env %s, default %s)", usage, envName(name), def), func(v string) (err error) {
+			*p, err = parseSize(v)
+			return err
+		})
+		if _, err := parseSize(def); err != nil {
+			envErrs = append(envErrs, fmt.Errorf("%s: %w", envName(name), err))
+		}
+	}
+
+	size(&c.SMTPMaxMessageBytes, "smtp-max-message-bytes", "25M", "maximum SMTP message size")
 	str(&c.SMTPTLSCert, "smtp-tls-cert", "", "PEM certificate file for SMTP STARTTLS")
 	str(&c.SMTPTLSKey, "smtp-tls-key", "", "PEM private key file for SMTP STARTTLS")
 	boolean(&c.SMTPTLSSelfSigned, "smtp-tls-self-signed", false, "offer SMTP STARTTLS with a generated self-signed certificate")
@@ -117,10 +135,39 @@ func (c Config) validate() error {
 	if c.SMTPRequireTLS && c.SMTPTLSCert == "" && !c.SMTPTLSSelfSigned {
 		errs = append(errs, errors.New("smtp-require-tls needs smtp-tls-cert/key or smtp-tls-self-signed"))
 	}
+	if c.SMTPMaxMessageBytes <= 0 {
+		errs = append(errs, errors.New("smtp-max-message-bytes must be positive"))
+	}
 	if c.DataDir == "" {
 		errs = append(errs, errors.New("data-dir must not be empty"))
 	}
 	return errors.Join(errs...)
+}
+
+// parseSize parses a byte count with an optional binary suffix K, M or G
+// (e.g. "512K", "25M", "1048576").
+func parseSize(s string) (int64, error) {
+	s = strings.TrimSpace(strings.ToUpper(s))
+	s = strings.TrimSuffix(strings.TrimSuffix(s, "B"), "I")
+	mult := int64(1)
+	if n := len(s); n > 0 {
+		switch s[n-1] {
+		case 'K':
+			mult = 1 << 10
+		case 'M':
+			mult = 1 << 20
+		case 'G':
+			mult = 1 << 30
+		}
+		if mult > 1 {
+			s = s[:n-1]
+		}
+	}
+	v, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || v < 0 {
+		return 0, fmt.Errorf("invalid size %q", s)
+	}
+	return v * mult, nil
 }
 
 func envName(flagName string) string {

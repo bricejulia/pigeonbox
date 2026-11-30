@@ -123,7 +123,7 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 	smtpCfg := smtp.Config{
 		Addr:            cfg.SMTPAddr,
 		Domain:          "pigeonbox",
-		MaxMessageBytes: 25 << 20,
+		MaxMessageBytes: cfg.SMTPMaxMessageBytes,
 		RequireTLS:      cfg.SMTPRequireTLS,
 	}
 	switch {
