@@ -74,6 +74,9 @@ func serve(args []string) error {
 	if len(rest) > 0 {
 		return fmt.Errorf("unexpected arguments: %v", rest)
 	}
+	if err := cfg.ValidateServe(); err != nil {
+		return err
+	}
 	log := logging.New(os.Stderr, cfg.LogLevel, cfg.LogFormat)
 	log.Info("starting pigeonbox", "version", version)
 

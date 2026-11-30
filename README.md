@@ -37,7 +37,7 @@ Requirements: Go (version in `go.mod`), [Bun](https://bun.sh), [golangci-lint](h
 
 ```sh
 make web build        # build the UI, then the binary (UI embedded)
-./bin/pigeonbox serve # http://localhost:8025, API docs at /api/docs
+./bin/pigeonbox serve --auth none # dev mode, no login: http://localhost:8025, API docs at /api/docs
 
 make dev              # run the server from source
 make seed             # (server running) create an inbox, send test emails via curl
@@ -48,6 +48,20 @@ make gen              # regenerate OpenAPI spec + TS client after API changes
 ```
 
 Configuration uses `PIGEONBOX_*` env vars or matching flags (`pigeonbox serve -h`).
+
+## Login
+
+Login is OpenID Connect only (Keycloak, Authentik, Google, Entra ID, … or [Dex](https://dexidp.io) for GitHub/LDAP). Users are **invite-only**: an admin creates them before their first login.
+
+```sh
+PIGEONBOX_BASE_URL=https://mail.example.com      # redirect URI: <base-url>/api/v1/auth/callback
+PIGEONBOX_OIDC_ISSUER=https://idp.example.com
+PIGEONBOX_OIDC_CLIENT_ID=pigeonbox
+PIGEONBOX_OIDC_CLIENT_SECRET=…
+PIGEONBOX_ADMIN_EMAILS=you@example.com           # created or promoted to admin at every start
+```
+
+More users: `pigeonbox user create [--admin] <email>` (or the Users page). First login matches the provider's **verified** email; later logins match the provider's subject. `PIGEONBOX_AUTH=none` disables login for local development (everyone is admin).
 
 ## License
 

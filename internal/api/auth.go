@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -125,5 +127,95 @@ func registerAuth(a huma.API, d Deps) {
 			return nil, huma.Error500InternalServerError("logout", err)
 		}
 		return &logoutOutput{SetCookie: d.Auth.ClearCookie()}, nil
+	})
+}
+
+type loginInput struct {
+	ReturnTo string `query:"return_to" doc:"Path to open after login (same origin only)"`
+}
+
+type callbackInput struct {
+	Code        string `query:"code"`
+	State       string `query:"state"`
+	Error       string `query:"error" doc:"Set by the provider when the user cancels or is refused"`
+	LoginCookie string `cookie:"pigeonbox_login"`
+}
+
+type redirectOutput struct {
+	Status    int
+	Location  string        `header:"Location"`
+	SetCookie []http.Cookie `header:"Set-Cookie"`
+}
+
+func redirect(to string, cookies ...http.Cookie) *redirectOutput {
+	return &redirectOutput{Status: http.StatusFound, Location: to, SetCookie: cookies}
+}
+
+// loginFailed sends the browser back to the UI, which explains the code.
+func loginFailed(code string, cookies ...http.Cookie) *redirectOutput {
+	return redirect("/?login_error="+code, cookies...)
+}
+
+func registerLogin(a huma.API, d Deps) {
+	huma.Register(a, public(huma.Operation{
+		OperationID: "login",
+		Method:      http.MethodGet,
+		Path:        Prefix + "/v1/auth/login",
+		Summary:     "Start OIDC login",
+		Description: "Redirects to the identity provider (Authorization Code + PKCE). Open in the browser, not with fetch.",
+		Tags:        []string{"Auth"},
+		Responses:   map[string]*huma.Response{"302": {Description: "Redirect to the identity provider"}},
+	}), func(ctx context.Context, in *loginInput) (*redirectOutput, error) {
+		if d.OIDC == nil {
+			return redirect(auth.SafeReturnTo(in.ReturnTo)), nil
+		}
+		url, cookie, err := d.OIDC.Begin(ctx, in.ReturnTo)
+		if err != nil {
+			d.logger().ErrorContext(ctx, "start login", "err", err)
+			return loginFailed("provider_unavailable"), nil
+		}
+		return redirect(url, cookie), nil
+	})
+
+	huma.Register(a, public(huma.Operation{
+		OperationID: "login-callback",
+		Method:      http.MethodGet,
+		Path:        Prefix + "/v1/auth/callback",
+		Summary:     "OIDC redirect URI",
+		Description: "Register `<base-url>/api/v1/auth/callback` at the provider. Only invited users can log in; " +
+			"refusals redirect to `/?login_error=<code>`.",
+		Tags:      []string{"Auth"},
+		Responses: map[string]*huma.Response{"302": {Description: "Back to the app"}},
+	}), func(ctx context.Context, in *callbackInput) (*redirectOutput, error) {
+		if d.OIDC == nil || d.Auth == nil {
+			return redirect("/"), nil
+		}
+		clear := d.OIDC.ClearLoginCookie()
+		if in.Error != "" {
+			return loginFailed("provider_error", clear), nil
+		}
+		claims, returnTo, err := d.OIDC.Finish(ctx, in.LoginCookie, in.State, in.Code)
+		if errors.Is(err, auth.ErrLoginState) {
+			return loginFailed("expired", clear), nil
+		}
+		if err != nil {
+			d.logger().WarnContext(ctx, "login callback", "err", err)
+			return loginFailed("failed", clear), nil
+		}
+		u, err := auth.MatchUser(ctx, d.Auth.Sessions.Users, claims, time.Now())
+		var refused *auth.LoginError
+		if errors.As(err, &refused) {
+			d.logger().InfoContext(ctx, "login refused", "code", refused.Code, "email", claims.Email, "subject", claims.Subject)
+			return loginFailed(refused.Code, clear), nil
+		}
+		if err != nil {
+			return nil, huma.Error500InternalServerError("login", err)
+		}
+		token, expires, err := d.Auth.Sessions.Create(ctx, u.ID)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("create session", err)
+		}
+		d.logger().InfoContext(ctx, "login", "user", u.Email)
+		return redirect(returnTo, clear, d.Auth.SessionCookie(token, expires)), nil
 	})
 }

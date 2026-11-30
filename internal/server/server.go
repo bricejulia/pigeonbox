@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/bricejulia/pigeonbox/internal/api"
@@ -37,6 +38,7 @@ type App struct {
 	Inbox    *inbox.Service
 	Users    *users.Service
 	Sessions *auth.Sessions
+	Box      *secret.Box
 }
 
 // Open opens the database and secret key in cfg.DataDir.
@@ -67,6 +69,7 @@ func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error
 		Inbox:    &inbox.Service{Inboxes: inboxes, Box: box},
 		Users:    &users.Service{Users: userStore},
 		Sessions: &auth.Sessions{Store: sqlite.NewSessionStore(db), Users: userStore},
+		Box:      box,
 	}, nil
 }
 
@@ -109,9 +112,18 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 	}
 
 	bus := events.New()
-	authn := &auth.Authenticator{Mode: auth.Mode(cfg.Auth), Sessions: app.Sessions}
+	secure := strings.HasPrefix(cfg.BaseURL, "https://")
+	authn := &auth.Authenticator{Mode: auth.Mode(cfg.Auth), Sessions: app.Sessions, SecureCookies: secure}
+	var oidcFlow *auth.OIDC
 	if authn.Mode == auth.ModeNone {
 		log.Warn("AUTHENTICATION DISABLED (auth=none): every visitor is admin. Use only for local development.")
+	} else {
+		oidcFlow = &auth.OIDC{
+			Issuer: cfg.OIDCIssuer, ClientID: cfg.OIDCClientID, ClientSecret: cfg.OIDCClientSecret,
+			RedirectURL: cfg.BaseURL + api.Prefix + "/v1/auth/callback", Scopes: cfg.OIDCScopes,
+			Box: app.Box, CookiePath: api.Prefix + "/v1/auth", Secure: secure,
+		}
+		log.Info("OIDC login enabled", "issuer", cfg.OIDCIssuer, "redirect_uri", oidcFlow.RedirectURL)
 	}
 	go purgeSessions(ctx, app.Sessions, log)
 
@@ -125,6 +137,7 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 			Log:       log,
 			Events:    bus,
 			Auth:      authn,
+			OIDC:      oidcFlow,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,

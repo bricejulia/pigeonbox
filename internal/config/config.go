@@ -7,7 +7,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -37,6 +39,14 @@ type Config struct {
 	LogFormat           string
 	// Auth is "oidc" or "none" (development: no login, everyone is admin).
 	Auth string
+	// BaseURL is the public URL of the UI (e.g. https://mail.example.com),
+	// used for the OIDC redirect URI and Secure cookies.
+	BaseURL      string
+	OIDCIssuer   string
+	OIDCClientID string
+	// OIDCClientSecret is read from PIGEONBOX_OIDC_CLIENT_SECRET only.
+	OIDCClientSecret string
+	OIDCScopes       []string
 	// AdminEmails are created or promoted to admin at every start; never
 	// demoted (removing an email from the list changes nothing).
 	AdminEmails []string
@@ -100,11 +110,17 @@ func Load(name string, args []string, getenv func(string) string, stderr io.Writ
 	str(&c.LogLevel, "log-level", "info", "log level: debug, info, warn, error")
 	str(&c.LogFormat, "log-format", "auto", "log format: auto (JSON unless TTY), json, text")
 
-	str(&c.Auth, "auth", "none", "authentication: oidc, or none for local development (everyone is admin)")
+	str(&c.Auth, "auth", "oidc", "authentication: oidc, or none for local development (everyone is admin)")
+	str(&c.BaseURL, "base-url", "", "public URL of pigeonbox, e.g. https://mail.example.com (required with auth=oidc)")
+	str(&c.OIDCIssuer, "oidc-issuer", "", "OpenID Connect issuer URL (discovery)")
+	str(&c.OIDCClientID, "oidc-client-id", "", "OpenID Connect client ID")
+	var scopes string
+	str(&scopes, "oidc-scopes", "openid email profile", "space-separated OIDC scopes")
 	var adminEmails string
 	str(&adminEmails, "admin-emails", "", "comma-separated emails created or promoted to admin at start (never demoted)")
 
 	c.SecretKey = getenv(EnvPrefix + "SECRET_KEY")
+	c.OIDCClientSecret = getenv(EnvPrefix + "OIDC_CLIENT_SECRET")
 
 	if err := errors.Join(envErrs...); err != nil {
 		return Config{}, nil, err
@@ -112,6 +128,8 @@ func Load(name string, args []string, getenv func(string) string, stderr io.Writ
 	if err := fs.Parse(args); err != nil {
 		return Config{}, nil, err
 	}
+	c.OIDCScopes = strings.Fields(scopes)
+	c.BaseURL = strings.TrimRight(c.BaseURL, "/")
 	for e := range strings.SplitSeq(adminEmails, ",") {
 		if e = strings.TrimSpace(e); e != "" {
 			c.AdminEmails = append(c.AdminEmails, e)
@@ -152,9 +170,7 @@ func (c Config) validate() error {
 	if c.SMTPRequireTLS && c.SMTPTLSCert == "" && !c.SMTPTLSSelfSigned {
 		errs = append(errs, errors.New("smtp-require-tls needs smtp-tls-cert/key or smtp-tls-self-signed"))
 	}
-	switch c.Auth {
-	case "none", "oidc":
-	default:
+	if c.Auth != "none" && c.Auth != "oidc" {
 		errs = append(errs, fmt.Errorf("invalid auth %q (want oidc or none)", c.Auth))
 	}
 	if c.SMTPMaxMessageBytes <= 0 {
@@ -194,4 +210,30 @@ func parseSize(s string) (int64, error) {
 
 func envName(flagName string) string {
 	return EnvPrefix + strings.ToUpper(strings.ReplaceAll(flagName, "-", "_"))
+}
+
+// ValidateServe checks settings only the server needs (CLI commands that just
+// open the data directory do not need OIDC settings).
+func (c Config) ValidateServe() error {
+	if c.Auth != "oidc" {
+		return nil
+	}
+	var errs []error
+	var missing []string
+	for name, v := range map[string]string{"base-url": c.BaseURL, "oidc-issuer": c.OIDCIssuer, "oidc-client-id": c.OIDCClientID} {
+		if v == "" {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		slices.Sort(missing)
+		errs = append(errs, fmt.Errorf("auth=oidc needs %s (or set PIGEONBOX_AUTH=none for local development)", strings.Join(missing, ", ")))
+	}
+	if u, err := url.Parse(c.BaseURL); c.BaseURL != "" && (err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "") {
+		errs = append(errs, fmt.Errorf("invalid base-url %q (want http(s)://host[:port])", c.BaseURL))
+	}
+	if !slices.Contains(c.OIDCScopes, "openid") {
+		errs = append(errs, errors.New("oidc-scopes must include openid"))
+	}
+	return errors.Join(errs...)
 }
