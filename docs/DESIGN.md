@@ -75,7 +75,7 @@ Consequences:
 
 - A few seconds of downtime on deploy (StatefulSet recreate). Test suites sending mail at that moment may fail.
 - Node failure → minutes of downtime while the volume reattaches.
-- Disk loss → data loss unless backed up. **Recommended: [Litestream](https://litestream.io) replicating SQLite to S3** (sidecar example in `deploy/k8s`).
+- Disk loss → data loss unless backed up. **Recommended: [Litestream](https://litestream.io) replicating SQLite to S3** (sidecar example in `deploy/kubernetes/litestream`).
 - No horizontal scaling; one process handles far more mail than typical test suites send.
 
 ## Post-v0

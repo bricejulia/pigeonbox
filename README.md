@@ -64,6 +64,10 @@ PIGEONBOX_ADMIN_EMAILS=you@example.com           # created or promoted to admin 
 
 More users: `pigeonbox user create [--admin] <email>` (or the Users page). First login matches the provider's **verified** email; later logins match the provider's subject. `PIGEONBOX_AUTH=none` disables login for local development (everyone is admin).
 
+## Documentation
+
+[Configuration](docs/configuration.md) · [Login (OIDC)](docs/oidc.md) · [Operations, backups & scaling](docs/operations.md) · [Metrics](docs/metrics.md) · [Design](docs/DESIGN.md)
+
 ## License
 
 [MIT](LICENSE)
