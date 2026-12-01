@@ -81,3 +81,20 @@ jobs:
           bun-version-file: web/package.json
       - run: make web build
       - run: ./bin/pigeonbox version
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      # Build stages cross-compile on the runner; only the distroless stage
+      # is per-platform, so no QEMU emulation is needed.
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          build-args: VERSION=ci-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
