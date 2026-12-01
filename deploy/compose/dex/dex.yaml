@@ -1,0 +1,49 @@
+# Dex for the pigeonbox compose example. Not production-ready as is: memory
+# storage, static users, a shared client secret. See the GitHub connector below.
+issuer: http://dex.localtest.me:5556/dex
+storage:
+  type: memory
+web:
+  http: 0.0.0.0:5556
+oauth2:
+  skipApprovalScreen: true
+
+staticClients:
+  - id: pigeonbox
+    name: pigeonbox
+    secret: change-me-pigeonbox-secret # must match PIGEONBOX_OIDC_CLIENT_SECRET
+    redirectURIs:
+      - http://localhost:8025/api/v1/auth/callback
+      # add http://localhost:<PIGEONBOX_HTTP_PORT>/api/v1/auth/callback if you change the port
+
+# Local accounts (password: "password"). admin@example.com is made admin by
+# PIGEONBOX_ADMIN_EMAILS; invite the others from pigeonbox's Users page.
+enablePasswordDB: true
+staticPasswords:
+  - email: admin@example.com
+    username: admin
+    userID: 00000000-0000-4000-8000-000000000001
+    hash: "$2a$10$NwS4.CwwEszlAMdrf2mnJuWEFo2pydB9quNlBVd3DSb7gO9S4OS92"
+  - email: alice@example.com
+    username: alice
+    userID: 00000000-0000-4000-8000-000000000002
+    hash: "$2a$10$NwS4.CwwEszlAMdrf2mnJuWEFo2pydB9quNlBVd3DSb7gO9S4OS92"
+
+# Log in with GitHub instead (or as well):
+# 1. github.com → Settings → Developer settings → OAuth Apps → New OAuth App
+#      Homepage URL:               http://localhost:8025
+#      Authorization callback URL: http://dex.localtest.me:5556/dex/callback
+# 2. Uncomment and fill in below. Dex passes the GitHub account's primary
+#    verified email to pigeonbox, which matches it against invited users.
+#    Restrict who can log in with "orgs" (GitHub organizations/teams).
+#
+# connectors:
+#   - type: github
+#     id: github
+#     name: GitHub
+#     config:
+#       clientID: <GitHub OAuth app client ID>
+#       clientSecret: <GitHub OAuth app client secret>
+#       redirectURI: http://dex.localtest.me:5556/dex/callback
+#       orgs:
+#         - name: your-org

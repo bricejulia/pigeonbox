@@ -1,0 +1,52 @@
+# pigeonbox with SSO through Dex. Users: see dex.yaml (password "password").
+#
+#   docker compose up -d
+#   open http://localhost:8025 → Sign in with SSO → admin@example.com / password
+#
+# The issuer must be the same URL for your browser and for the pigeonbox
+# container: dex.localtest.me resolves to 127.0.0.1 (public DNS), and inside
+# the container it is mapped to the host, where Dex's port is published.
+# Offline? Add "127.0.0.1 dex.localtest.me" to /etc/hosts.
+#
+# Ports in use? PIGEONBOX_HTTP_PORT=18025 PIGEONBOX_SMTP_PORT=11025 docker compose up -d
+# (also add the matching redirect URI in dex.yaml).
+name: pigeonbox-dex
+
+services:
+  pigeonbox:
+    image: ghcr.io/bricejulia/pigeonbox:latest
+    build: ../../..
+    restart: unless-stopped
+    depends_on:
+      dex:
+        condition: service_healthy
+    environment:
+      PIGEONBOX_BASE_URL: http://localhost:${PIGEONBOX_HTTP_PORT:-8025}
+      PIGEONBOX_OIDC_ISSUER: http://dex.localtest.me:5556/dex
+      PIGEONBOX_OIDC_CLIENT_ID: pigeonbox
+      PIGEONBOX_OIDC_CLIENT_SECRET: change-me-pigeonbox-secret
+      PIGEONBOX_ADMIN_EMAILS: admin@example.com
+      PIGEONBOX_SMTP_PUBLIC_ADDR: localhost:${PIGEONBOX_SMTP_PORT:-1025}
+    extra_hosts:
+      - "dex.localtest.me:host-gateway"
+    ports:
+      - "127.0.0.1:${PIGEONBOX_HTTP_PORT:-8025}:8025"
+      - "127.0.0.1:${PIGEONBOX_SMTP_PORT:-1025}:1025"
+    volumes:
+      - pigeonbox-data:/data
+
+  dex:
+    image: ghcr.io/dexidp/dex:v2.44.0
+    restart: unless-stopped
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    ports:
+      - "127.0.0.1:5556:5556"
+    volumes:
+      - ./dex.yaml:/etc/dex/config.yaml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5556/dex/.well-known/openid-configuration"]
+      interval: 2s
+      retries: 15
+
+volumes:
+  pigeonbox-data:
