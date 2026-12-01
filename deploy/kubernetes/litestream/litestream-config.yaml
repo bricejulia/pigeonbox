@@ -1,0 +1,21 @@
+# Bucket credentials go in the "pigeonbox-litestream" Secret:
+#   kubectl -n pigeonbox create secret generic pigeonbox-litestream \
+#     --from-literal=LITESTREAM_ACCESS_KEY_ID=… --from-literal=LITESTREAM_SECRET_ACCESS_KEY=…
+# Litestream replicates the database only: keep the encryption key in the
+# "pigeonbox" Secret (PIGEONBOX_SECRET_KEY), not in the volume's secret.key.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pigeonbox-litestream
+data:
+  litestream.yml: |
+    dbs:
+      - path: /data/pigeonbox.db
+        replica:
+          type: s3
+          bucket: my-pigeonbox-backups
+          path: pigeonbox
+          region: eu-west-1
+          # S3-compatible storage (MinIO, R2, …): set endpoint, keep force-path-style.
+          # endpoint: https://minio.example.com
+          # force-path-style: true

@@ -1,0 +1,13 @@
+# UI, API, SSE and /metrics. Expose through your ingress/gateway; keep
+# /metrics internal. SSE needs response buffering off (nginx:
+# nginx.ingress.kubernetes.io/proxy-buffering: "off").
+apiVersion: v1
+kind: Service
+metadata:
+  name: pigeonbox
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8025
+      targetPort: http

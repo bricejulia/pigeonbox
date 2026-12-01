@@ -1,0 +1,13 @@
+# SMTP is plain TCP: an HTTP ingress cannot carry it, hence a LoadBalancer.
+# Restrict who can send with loadBalancerSourceRanges if your provider supports it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pigeonbox-smtp
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  ports:
+    - name: smtp
+      port: 1025
+      targetPort: smtp

@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: pigeonbox
+spec:
+  template:
+    spec:
+      initContainers:
+        # Restore only when the volume has no database and the bucket has a
+        # replica: a no-op on normal restarts.
+        - name: litestream-restore
+          image: litestream/litestream:0.5.18
+          args: [restore, -if-db-not-exists, -if-replica-exists, -config, /etc/litestream.yml, /data/pigeonbox.db]
+          envFrom:
+            - secretRef:
+                name: pigeonbox-litestream
+          volumeMounts: &mounts
+            - name: data
+              mountPath: /data
+            - name: litestream-config
+              mountPath: /etc/litestream.yml
+              subPath: litestream.yml
+          securityContext: &sc
+            runAsNonRoot: true
+            runAsUser: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+        # Native sidecar (restartPolicy: Always): starts before pigeonbox and
+        # stops after it, so the last changes are flushed.
+        - name: litestream
+          image: litestream/litestream:0.5.18
+          restartPolicy: Always
+          args: [replicate, -config, /etc/litestream.yml]
+          envFrom:
+            - secretRef:
+                name: pigeonbox-litestream
+          volumeMounts: *mounts
+          securityContext: *sc
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 256Mi }
+      volumes:
+        - name: litestream-config
+          configMap:
+            name: pigeonbox-litestream
