@@ -20,13 +20,13 @@ It stays lightweight: one static Go binary / one container image, SQLite, no ext
 - [x] [Project skeleton & CI](https://github.com/bricejulia/pigeonbox/issues/1)
 - [x] [Storage (SQLite)](https://github.com/bricejulia/pigeonbox/issues/8)
 - [x] [SMTP catching with per-inbox credentials](https://github.com/bricejulia/pigeonbox/issues/13)
-- [ ] [Inbox management](https://github.com/bricejulia/pigeonbox/issues/20)
+- [x] [Inbox management](https://github.com/bricejulia/pigeonbox/issues/20)
 - [x] [OIDC login](https://github.com/bricejulia/pigeonbox/issues/24)
 - [x] [Per-inbox access control](https://github.com/bricejulia/pigeonbox/issues/30)
-- [ ] [API tokens](https://github.com/bricejulia/pigeonbox/issues/35)
+- [x] [API tokens](https://github.com/bricejulia/pigeonbox/issues/35)
 - [x] [Messages API + real-time updates (SSE)](https://github.com/bricejulia/pigeonbox/issues/39)
-- [ ] [Retention (max count + TTL)](https://github.com/bricejulia/pigeonbox/issues/46)
-- [ ] [Web UI](https://github.com/bricejulia/pigeonbox/issues/50) — mail views, login, members, users done; inbox settings & tokens pending
+- [x] [Retention (max count + TTL)](https://github.com/bricejulia/pigeonbox/issues/46)
+- [x] [Web UI](https://github.com/bricejulia/pigeonbox/issues/50)
 - [ ] [Packaging & deployment (Docker, k8s, Litestream)](https://github.com/bricejulia/pigeonbox/issues/59)
 
 Later: Postgres/S3 backend, auto-forwarding to real addresses, OIDC group mapping, full-text search, Helm chart.
