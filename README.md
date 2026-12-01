@@ -27,7 +27,7 @@ It stays lightweight: one static Go binary / one container image, SQLite, no ext
 - [x] [Messages API + real-time updates (SSE)](https://github.com/bricejulia/pigeonbox/issues/39)
 - [x] [Retention (max count + TTL)](https://github.com/bricejulia/pigeonbox/issues/46)
 - [x] [Web UI](https://github.com/bricejulia/pigeonbox/issues/50)
-- [ ] [Packaging & deployment (Docker, k8s, Litestream)](https://github.com/bricejulia/pigeonbox/issues/59)
+- [x] [Packaging & deployment (Docker, k8s, Litestream)](https://github.com/bricejulia/pigeonbox/issues/59)
 
 Later: Postgres/S3 backend, auto-forwarding to real addresses, OIDC group mapping, full-text search, Helm chart.
 
