@@ -448,3 +448,52 @@ func TestMaxCountEviction(t *testing.T) {
 		t.Fatalf("metrics: %d\n%s", code, m)
 	}
 }
+
+// TestMetrics: SMTP, HTTP and SSE metrics against a real server.
+func TestMetrics(t *testing.T) {
+	s := start(t)
+	in, creds := s.inbox("Staging")
+	admin := s.user("admin@x.test", store.RoleAdmin, nil)
+	s.send(creds, "counted")
+	a := netsmtp.PlainAuth("", creds.Username, "wrong-password", "127.0.0.1")
+	if err := netsmtp.SendMail(s.run.SMTPAddr, a, "x@app.test", []string{"b@example.com"}, []byte("Subject: x\r\n\r\nx\r\n")); err == nil {
+		t.Fatal("wrong password accepted")
+	}
+	if code, _ := s.do("GET", "/api/v1/inboxes/"+in.ID+"/messages", "", admin); code != 200 {
+		t.Fatal("list")
+	}
+	s.do("GET", "/api/v1/messages/does-not-exist", "", admin)
+
+	// An open SSE stream shows in the clients gauge.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, s.base+"/api/v1/events", nil)
+	req.AddCookie(admin)
+	res, err := s.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+
+	_, m := s.do("GET", "/metrics", "", nil)
+	for _, want := range []string{
+		"pigeonbox_smtp_messages_received_total 1",
+		"pigeonbox_smtp_auth_failures_total 1",
+		"pigeonbox_smtp_sessions_total 2",
+		`pigeonbox_smtp_messages_rejected_total{reason="too_large"} 0`,
+		`pigeonbox_http_requests_total{code="200",method="GET",route="GET /api/v1/inboxes/{inboxId}/messages"} 1`,
+		`pigeonbox_http_requests_total{code="404",method="GET",route="GET /api/v1/messages/{id}"} 1`,
+		`pigeonbox_http_request_duration_seconds_count{method="GET",route="GET /api/v1/inboxes/{inboxId}/messages"} 1`,
+		"pigeonbox_sse_clients 1",
+	} {
+		if !strings.Contains(m, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(m, `route="GET /api/v1/events"`) && strings.Contains(m, `pigeonbox_http_request_duration_seconds_count{method="GET",route="GET /api/v1/events"}`) {
+		t.Error("SSE must not be timed")
+	}
+	if t.Failed() {
+		t.Log(m)
+	}
+}

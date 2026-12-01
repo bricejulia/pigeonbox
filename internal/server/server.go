@@ -90,11 +90,13 @@ func (a *App) Close() error { return a.DB.Close() }
 func Handler(d api.Deps, m *metrics.Metrics) http.Handler {
 	mux := http.NewServeMux()
 	api.New(mux, d)
+	mux.Handle("/", ui.Handler(web.Assets()))
+	var h http.Handler = mux
 	if m != nil {
 		mux.Handle("GET /metrics", m.Handler())
+		h = m.Middleware(mux)
 	}
-	mux.Handle("/", ui.Handler(web.Assets()))
-	return http.NewCrossOriginProtection().Handler(mux)
+	return http.NewCrossOriginProtection().Handler(h)
 }
 
 // Running describes a started server, for callers that need its addresses
@@ -209,6 +211,7 @@ func RunNotify(ctx context.Context, cfg config.Config, version string, log *slog
 		Creds:        app.Inbox,
 		Log:          log,
 		DefaultInbox: defaultInbox,
+		Observer:     mets,
 		MaxBytes: func(ctx context.Context, in *store.Inbox) (int64, error) {
 			v, err := app.Limits.Effective(ctx, in)
 			return v.MaxMessageBytes, err

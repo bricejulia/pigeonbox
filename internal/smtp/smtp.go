@@ -50,6 +50,40 @@ type Deps struct {
 	// MaxBytes, if set, returns the inbox's effective size limit (per-inbox
 	// override or instance default). Without it only the override applies.
 	MaxBytes func(ctx context.Context, in *store.Inbox) (int64, error)
+	// Observer, if set, is told about sessions and outcomes (metrics).
+	Observer Observer
+}
+
+// Rejection reasons reported to Observer.Rejected.
+const (
+	RejectTooLarge     = "too_large"
+	RejectAuthRequired = "auth_required"
+	RejectStorage      = "storage"
+)
+
+// Observer receives SMTP events. Implementations must be fast and safe for
+// concurrent use.
+type Observer interface {
+	SessionOpened()
+	SessionClosed()
+	AuthFailed()
+	Received(size int)
+	Rejected(reason string)
+}
+
+type noopObserver struct{}
+
+func (noopObserver) SessionOpened()  {}
+func (noopObserver) SessionClosed()  {}
+func (noopObserver) AuthFailed()     {}
+func (noopObserver) Received(int)    {}
+func (noopObserver) Rejected(string) {}
+
+func (d Deps) obs() Observer {
+	if d.Observer == nil {
+		return noopObserver{}
+	}
+	return d.Observer
 }
 
 // Server wraps a go-smtp server.
@@ -95,6 +129,7 @@ type backend struct {
 }
 
 func (b *backend) NewSession(c *gosmtp.Conn) (gosmtp.Session, error) {
+	b.d.obs().SessionOpened()
 	return &session{d: b.d, remote: c.Conn().RemoteAddr().String(), maxBytes: c.Server().MaxMessageBytes}, nil
 }
 
@@ -147,6 +182,7 @@ func (s *session) login(username, password string) error {
 
 	if subtle.ConstantTimeCompare(want, []byte(password)) != 1 || err != nil {
 		s.d.Log.Info("smtp auth failed", "remote", s.remote, "username", username)
+		s.d.obs().AuthFailed()
 		return gosmtp.ErrAuthFailed
 	}
 	s.inbox = in
@@ -159,6 +195,7 @@ var errAuthRequired = &gosmtp.SMTPError{Code: 530, EnhancedCode: gosmtp.Enhanced
 func (s *session) Mail(from string, _ *gosmtp.MailOptions) error {
 	if s.inbox == nil {
 		if s.d.DefaultInbox == nil {
+			s.d.obs().Rejected(RejectAuthRequired)
 			return errAuthRequired
 		}
 		s.inbox = s.d.DefaultInbox
@@ -199,11 +236,15 @@ func (s *session) Data(r io.Reader) error {
 	}
 	if err != nil {
 		s.d.Log.Info("smtp message rejected", "inbox", s.inbox.ID, "remote", s.remote, "err", err)
+		if errors.Is(err, gosmtp.ErrDataTooLarge) {
+			s.d.obs().Rejected(RejectTooLarge)
+		}
 		return err // go-smtp turns ErrDataTooLarge (global limit) into 552
 	}
 	if limit > 0 && int64(len(raw)) > limit {
 		_, _ = io.Copy(io.Discard, r) // go-smtp requires r to be consumed
 		s.d.Log.Info("smtp message rejected: too large", "inbox", s.inbox.ID, "remote", s.remote, "limit", limit)
+		s.d.obs().Rejected(RejectTooLarge)
 		return errTooLarge
 	}
 
@@ -218,6 +259,7 @@ func (s *session) Data(r io.Reader) error {
 		return s.storeError("message", err)
 	}
 	s.d.Log.Info("message received", "inbox", s.inbox.ID, "message", m.ID, "size", m.Size, "remote", s.remote)
+	s.d.obs().Received(len(raw))
 	if s.d.OnMessage != nil {
 		s.d.OnMessage(m)
 	}
@@ -225,6 +267,7 @@ func (s *session) Data(r io.Reader) error {
 }
 
 func (s *session) storeError(what string, err error) error {
+	s.d.obs().Rejected(RejectStorage)
 	s.d.Log.Error("smtp: store "+what, "inbox", s.inbox.ID, "err", err)
 	return &gosmtp.SMTPError{Code: 451, EnhancedCode: gosmtp.EnhancedCode{4, 3, 0}, Message: "Temporary storage failure, try again"}
 }
@@ -233,7 +276,11 @@ func (s *session) Reset() {
 	s.from, s.rcpts = "", nil
 }
 
-func (s *session) Logout() error { return nil }
+// Logout is called once when the connection closes.
+func (s *session) Logout() error {
+	s.d.obs().SessionClosed()
+	return nil
+}
 
 // buildMessage maps a raw message plus SMTP envelope to a store.Message.
 func buildMessage(inboxID, from string, rcpts []string, raw []byte) *store.Message {
