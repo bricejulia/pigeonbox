@@ -1,0 +1,28 @@
+# pigeonbox quickstart: no login (everyone is admin), one inbox that accepts
+# mail without SMTP credentials. For local development only.
+#
+#   docker compose up -d
+#   open http://localhost:8025
+#   send mail to localhost:1025 (no auth needed)
+#
+# Ports in use? PIGEONBOX_HTTP_PORT=18025 PIGEONBOX_SMTP_PORT=11025 docker compose up -d
+name: pigeonbox-quickstart
+
+services:
+  pigeonbox:
+    image: ghcr.io/bricejulia/pigeonbox:latest
+    # Builds from source when the image can't be pulled (e.g. before a release).
+    build: ../../..
+    restart: unless-stopped
+    environment:
+      PIGEONBOX_AUTH: none
+      PIGEONBOX_SMTP_DEFAULT_INBOX: Local
+      PIGEONBOX_SMTP_PUBLIC_ADDR: localhost:${PIGEONBOX_SMTP_PORT:-1025}
+    ports:
+      - "127.0.0.1:${PIGEONBOX_HTTP_PORT:-8025}:8025"
+      - "127.0.0.1:${PIGEONBOX_SMTP_PORT:-1025}:1025"
+    volumes:
+      - pigeonbox-data:/data
+
+volumes:
+  pigeonbox-data:
