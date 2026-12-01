@@ -1,7 +1,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: all build web gen test lint vuln clean dev dev-oidc seed
+.PHONY: all build web gen test lint vuln clean dev dev-oidc seed image release-snapshot
 
 all: web build
 
@@ -49,5 +49,13 @@ dev-oidc:
 seed:
 	./scripts/seed.sh $(INBOX)
 
+## image: build the Docker image for this machine (pigeonbox:dev)
+image:
+	docker build --build-arg VERSION=$(VERSION) -t pigeonbox:dev .
+
+## release-snapshot: run the release pipeline locally without publishing (needs goreleaser v2)
+release-snapshot:
+	goreleaser release --snapshot --clean
+
 clean:
-	rm -rf bin web/build/app
+	rm -rf bin dist web/build/app

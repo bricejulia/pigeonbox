@@ -1,0 +1,17 @@
+# Image used by GoReleaser (dockers_v2): binaries are already built per
+# platform and placed under $TARGETPLATFORM/ in the build context.
+# Keep in sync with the root Dockerfile's final stage.
+FROM gcr.io/distroless/static-debian12:nonroot
+ARG TARGETPLATFORM
+COPY $TARGETPLATFORM/pigeonbox /pigeonbox
+# Owned by nonroot (65532) so a fresh named volume is writable.
+COPY --chown=65532:65532 deploy/docker/data/ /data/
+ENV PIGEONBOX_DATA_DIR=/data \
+    PIGEONBOX_HTTP_ADDR=:8025 \
+    PIGEONBOX_SMTP_ADDR=:1025
+VOLUME /data
+EXPOSE 8025 1025
+USER nonroot:nonroot
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["/pigeonbox", "healthcheck"]
+ENTRYPOINT ["/pigeonbox"]
+CMD ["serve"]
