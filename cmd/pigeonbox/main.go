@@ -8,10 +8,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/bricejulia/pigeonbox/internal/api"
 	"github.com/bricejulia/pigeonbox/internal/config"
@@ -30,6 +32,7 @@ Usage:
   pigeonbox inbox create [flags] <name>  create an inbox and print its SMTP credentials
   pigeonbox user create [--admin] [--name N] [flags] <email>
                                          invite a user (they can log in with OIDC)
+  pigeonbox healthcheck [flags]          exit 0 if the local server answers /healthz (for Docker HEALTHCHECK)
   pigeonbox openapi                      print the OpenAPI spec as JSON
   pigeonbox version                      print the version
 `
@@ -52,6 +55,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return inboxCmd(args[1:], stdout)
 	case "user":
 		return userCmd(args[1:], stdout)
+	case "healthcheck":
+		return healthcheck(args[1:])
 	case "openapi":
 		return writeOpenAPI(stdout)
 	case "version":
@@ -152,6 +157,29 @@ func userCmd(args []string, stdout io.Writer) error {
 	}
 	_, err = fmt.Fprintf(stdout, "User:  %s (%s)\nRole:  %s\nState: pending until first login\n", u.Email, u.ID, u.Role)
 	return err
+}
+
+// healthcheck probes the local server: distroless images have no shell or
+// curl, so Docker's HEALTHCHECK runs the binary itself.
+func healthcheck(args []string) error {
+	cfg, _, err := config.LoadFromOS("healthcheck", args)
+	if err != nil {
+		return err
+	}
+	_, port, err := net.SplitHostPort(cfg.HTTPAddr)
+	if err != nil {
+		return fmt.Errorf("http-addr %q: %w", cfg.HTTPAddr, err)
+	}
+	c := &http.Client{Timeout: 3 * time.Second}
+	res, err := c.Get("http://127.0.0.1:" + port + "/healthz")
+	if err != nil {
+		return err
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("healthz: %s", res.Status)
+	}
+	return nil
 }
 
 func writeOpenAPI(w io.Writer) error {

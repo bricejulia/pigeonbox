@@ -1,0 +1,12 @@
+# Keep the build context small and free of local state.
+.git
+bin/
+dist/
+data/
+dev/
+**/*.db*
+web/node_modules/
+web/build/app/
+web/.svelte-kit/
+.env
+.env.*
