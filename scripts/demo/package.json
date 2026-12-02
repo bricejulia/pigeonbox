@@ -1,0 +1,12 @@
+{
+	"name": "pigeonbox-demo",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"record": "bun run record.ts"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.4.5",
+		"playwright": "1.57.0"
+	}
+}

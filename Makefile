@@ -1,7 +1,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: all build web gen test lint vuln clean dev dev-oidc seed image release-snapshot
+.PHONY: all build web gen test lint vuln clean dev dev-oidc seed demo image release-snapshot
 
 all: web build
 
@@ -48,6 +48,10 @@ dev-oidc:
 ## seed: create an inbox and send test emails to a running server (`make dev`)
 seed:
 	./scripts/seed.sh $(INBOX)
+
+## demo: re-record the README GIFs into docs/demo (after `make web build`; needs ffmpeg). SCENES="live message" for some only
+demo:
+	cd scripts/demo && bun install --frozen-lockfile && bunx playwright install chromium-headless-shell && bun run record.ts $(SCENES)
 
 ## image: build the Docker image for this machine (pigeonbox:dev)
 image:

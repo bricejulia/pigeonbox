@@ -1,0 +1,34 @@
+From: "Acme Shop" <hello@acme-shop.test>
+To: Alice Martin <alice@example.com>
+Subject: Welcome to Acme Shop, Alice!
+Message-ID: <welcome-1@acme-shop.test>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="alt"
+
+--alt
+Content-Type: text/plain; charset=utf-8
+
+Hi Alice,
+
+Thanks for signing up to Acme Shop. Confirm your email address to get started:
+https://acme-shop.test/confirm?token=4f9c2e
+
+See you soon,
+The Acme team
+--alt
+Content-Type: text/html; charset=utf-8
+
+<!doctype html>
+<html><body style="margin:0;background:#f4f4f7;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1f2937">
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+<table width="520" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden">
+<tr><td style="background:#4f46e5;padding:28px 32px;color:#ffffff;font-size:22px;font-weight:700">Acme Shop</td></tr>
+<tr><td style="padding:32px">
+<h1 style="margin:0 0 12px;font-size:22px">Welcome aboard, Alice 👋</h1>
+<p style="margin:0 0 20px;line-height:1.6;color:#4b5563">Thanks for signing up. Confirm your email address and we'll get your account ready.</p>
+<a href="https://acme-shop.test/confirm?token=4f9c2e" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">Confirm my email</a>
+<p style="margin:28px 0 0;font-size:13px;color:#9ca3af">If you didn't create an account, you can ignore this email.</p>
+</td></tr></table>
+</td></tr></table>
+</body></html>
+--alt--
