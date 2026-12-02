@@ -1,0 +1,15 @@
+From: "Acme Shop" <digest@acme-shop.test>
+To: Carol Smith <carol@example.com>
+Subject: Your weekly summary
+Message-ID: <digest-48@acme-shop.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Hi Carol,
+
+This week on Acme Shop:
+- 3 orders shipped
+- 1 review waiting for you
+- 12% off accessories until Sunday
+
+Manage notifications: https://acme-shop.test/settings/notifications

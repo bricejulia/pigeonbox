@@ -2,6 +2,8 @@
 
 Self-hosted email sandbox for teams. pigeonbox runs a fake SMTP server that catches the emails your apps send during development and testing, and shows them in a web UI — **split into inboxes**, with **SSO login** and **per-user access to specific inboxes**.
 
+![Emails sent over SMTP appear live in the inbox](docs/demo/live.gif)
+
 > Status: early design. Nothing usable yet. See [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Why
@@ -14,6 +16,22 @@ Self-hosted email sandbox for teams. pigeonbox runs a fake SMTP server that catc
 - personal API tokens for CI to read caught mail
 
 It stays lightweight: one static Go binary / one container image, SQLite, no external services.
+
+## Tour
+
+**Read messages** — HTML preview (remote images blocked), plain text, headers, raw source and attachments.
+
+![Opening a message and switching between HTML, text, headers and raw views](docs/demo/message.gif)
+
+**Create an inbox** — each inbox gets its own SMTP credentials, with ready-to-paste config for Laravel, Symfony, Node and more.
+
+![Creating an inbox and copying its SMTP settings](docs/demo/inbox.gif)
+
+**Control access** — invite people (they sign in with SSO), then make them viewer or manager of specific inboxes.
+
+![Inviting a user and giving members access to an inbox](docs/demo/access.gif)
+
+Recorded with `make demo` ([scripts/demo](scripts/demo/record.ts)).
 
 ## Roadmap (v0)
 
