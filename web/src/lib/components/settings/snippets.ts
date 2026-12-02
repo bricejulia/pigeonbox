@@ -2,11 +2,13 @@ import type { SMTPSettings } from '#lib/api/types.js';
 
 export type Snippet = { id: string; label: string; file?: string; code: string };
 
-/** Copy-paste configuration for common stacks. */
-export function snippets(s: SMTPSettings): Snippet[] {
+/** Copy-paste configuration for common stacks. `mask` replaces the password for display. */
+export function snippets(s: SMTPSettings, mask?: string): Snippet[] {
 	const tls = s.startTls;
+	const pass = mask ?? s.password;
 	const dsnUser = encodeURIComponent(s.username);
-	const dsnPass = encodeURIComponent(s.password);
+	// The mask is display-only: encoding it would show %E2%80%A2 instead of bullets.
+	const dsnPass = mask ?? encodeURIComponent(s.password);
 	return [
 		{
 			id: 'env',
@@ -16,7 +18,7 @@ export function snippets(s: SMTPSettings): Snippet[] {
 				`SMTP_HOST=${s.host}`,
 				`SMTP_PORT=${s.port}`,
 				`SMTP_USERNAME=${s.username}`,
-				`SMTP_PASSWORD=${s.password}`
+				`SMTP_PASSWORD=${pass}`
 			].join('\n')
 		},
 		{
@@ -28,7 +30,7 @@ export function snippets(s: SMTPSettings): Snippet[] {
 				`MAIL_HOST=${s.host}`,
 				`MAIL_PORT=${s.port}`,
 				`MAIL_USERNAME=${s.username}`,
-				`MAIL_PASSWORD=${s.password}`,
+				`MAIL_PASSWORD=${pass}`,
 				`MAIL_ENCRYPTION=${tls ? 'tls' : 'null'}`
 			].join('\n')
 		},
@@ -50,7 +52,7 @@ export function snippets(s: SMTPSettings): Snippet[] {
 				`  port: ${s.port},`,
 				'  secure: false,',
 				...(s.requireTls ? ['  requireTLS: true,'] : []),
-				`  auth: { user: '${s.username}', pass: '${s.password}' }`,
+				`  auth: { user: '${s.username}', pass: '${pass}' }`,
 				'});'
 			].join('\n')
 		},
@@ -61,7 +63,7 @@ export function snippets(s: SMTPSettings): Snippet[] {
 			code: [
 				`printf 'Subject: Hello from pigeonbox\\r\\n\\r\\nIt works.\\r\\n' | \\`,
 				`  curl smtp://${s.host}:${s.port} ${tls ? '--ssl ' : ''}\\`,
-				`    --user '${s.username}:${s.password}' \\`,
+				`    --user '${s.username}:${pass}' \\`,
 				`    --mail-from app@example.com --mail-rcpt test@example.com -T -`
 			].join('\n')
 		}
