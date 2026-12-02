@@ -54,9 +54,7 @@
 	);
 	// Snippets mask the password like the field above; copying uses the real one.
 	const real = $derived(smtp ? snippets(smtp) : []);
-	const shown = $derived(
-		smtp ? (reveal ? real : snippets({ ...smtp, password: '•'.repeat(16) })) : []
-	);
+	const shown = $derived(smtp ? (reveal ? real : snippets(smtp, '•'.repeat(16))) : []);
 	const tls = $derived(
 		!smtp
 			? ''
