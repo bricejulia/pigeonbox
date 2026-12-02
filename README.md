@@ -4,7 +4,7 @@ Self-hosted email sandbox for teams. pigeonbox runs a fake SMTP server that catc
 
 ![Emails sent over SMTP appear live in the inbox](docs/demo/live.gif)
 
-> Status: early design. Nothing usable yet. See [docs/DESIGN.md](docs/DESIGN.md).
+> **About this project:** pigeonbox is a side project, built for my own needs and as a way to practice AI-assisted ("vibe") coding. It's genuinely open source and works for me, but comes with no support or stability guarantees: issues and PRs are welcome, answers may be slow. See [docs/DESIGN.md](docs/DESIGN.md) for how it's built.
 
 ## Why
 
