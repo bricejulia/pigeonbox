@@ -14,6 +14,7 @@ Self-hosted email sandbox for teams. pigeonbox runs a fake SMTP server that catc
 - login via your identity provider (OIDC)
 - viewer / manager permissions per inbox, so external testers only see what they should
 - personal API tokens for CI to read caught mail
+- an [MCP endpoint](docs/mcp.md) so AI agents can wait for and read emails (e.g. follow a sign-up link)
 
 It stays lightweight: one static Go binary / one container image, SQLite, no external services.
 
@@ -84,7 +85,7 @@ More users: `pigeonbox user create [--admin] <email>` (or the Users page). First
 
 ## Documentation
 
-[Configuration](docs/configuration.md) · [Login (OIDC)](docs/oidc.md) · [Operations, backups & scaling](docs/operations.md) · [Metrics](docs/metrics.md) · [Design](docs/DESIGN.md)
+[Configuration](docs/configuration.md) · [Login (OIDC)](docs/oidc.md) · [Operations, backups & scaling](docs/operations.md) · [MCP (AI agents)](docs/mcp.md) · [Metrics](docs/metrics.md) · [Design](docs/DESIGN.md)
 
 ## License
 

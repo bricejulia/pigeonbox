@@ -52,6 +52,8 @@ type Config struct {
 	// OIDCClientSecret is read from PIGEONBOX_OIDC_CLIENT_SECRET only.
 	OIDCClientSecret string
 	OIDCScopes       []string
+	// MCP serves the Model Context Protocol endpoint at /mcp.
+	MCP bool
 	// RetentionInterval is how often expired messages are deleted.
 	RetentionInterval time.Duration
 	// AdminEmails are created or promoted to admin at every start; never
@@ -114,6 +116,7 @@ func Load(name string, args []string, getenv func(string) string, stderr io.Writ
 	str(&c.SMTPTLSKey, "smtp-tls-key", "", "PEM private key file for SMTP STARTTLS")
 	boolean(&c.SMTPTLSSelfSigned, "smtp-tls-self-signed", false, "offer SMTP STARTTLS with a generated self-signed certificate")
 	boolean(&c.SMTPRequireTLS, "smtp-require-tls", false, "reject SMTP AUTH until STARTTLS is done")
+	boolean(&c.MCP, "mcp", true, "serve the MCP endpoint for AI agents at /mcp (API tokens only)")
 	str(&c.DataDir, "data-dir", "data", "directory for the SQLite database")
 	str(&c.LogLevel, "log-level", "info", "log level: debug, info, warn, error")
 	str(&c.LogFormat, "log-format", "auto", "log format: auto (JSON unless TTY), json, text")

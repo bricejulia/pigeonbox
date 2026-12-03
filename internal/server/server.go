@@ -18,6 +18,7 @@ import (
 	"github.com/bricejulia/pigeonbox/internal/events"
 	"github.com/bricejulia/pigeonbox/internal/inbox"
 	"github.com/bricejulia/pigeonbox/internal/limits"
+	"github.com/bricejulia/pigeonbox/internal/mcp"
 	"github.com/bricejulia/pigeonbox/internal/metrics"
 	"github.com/bricejulia/pigeonbox/internal/retention"
 	"github.com/bricejulia/pigeonbox/internal/secret"
@@ -84,12 +85,18 @@ func Open(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error
 // Close releases storage.
 func (a *App) Close() error { return a.DB.Close() }
 
-// Handler builds the root HTTP handler: API routes, /metrics (when m is
-// set) and the embedded UI. Cross-origin unsafe requests (CSRF) are rejected
-// before reaching them.
-func Handler(d api.Deps, m *metrics.Metrics) http.Handler {
+// Handler builds the root HTTP handler: API routes, the MCP endpoint (when
+// withMCP), /metrics (when m is set) and the embedded UI. Cross-origin unsafe
+// requests (CSRF) are rejected before reaching them.
+func Handler(d api.Deps, m *metrics.Metrics, withMCP bool) http.Handler {
 	mux := http.NewServeMux()
 	api.New(mux, d)
+	if withMCP {
+		mux.Handle(mcp.Path, mcp.Handler(mcp.Deps{
+			Version: d.Version, Inboxes: d.Inboxes, Messages: d.Messages, Blobs: d.Blobs,
+			Grants: d.Grants, Auth: d.Auth, Events: d.Events, Log: d.Log,
+		}))
+	}
 	mux.Handle("/", ui.Handler(web.Assets()))
 	var h http.Handler = mux
 	if m != nil {
@@ -199,7 +206,7 @@ func RunNotify(ctx context.Context, cfg config.Config, version string, log *slog
 			Events:       bus,
 			Auth:         authn,
 			OIDC:         oidcFlow,
-		}, mets),
+		}, mets, cfg.MCP),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
