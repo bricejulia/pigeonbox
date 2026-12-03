@@ -32,6 +32,30 @@ Clients configured with JSON (Cursor, Claude Desktop, …):
 
 Only API tokens are accepted: the login session cookie is refused, so a web page cannot use the endpoint on a user's behalf. With `PIGEONBOX_AUTH=none` (local development) no token is needed.
 
+## Local development (no login)
+
+In a local stack you usually run pigeonbox without login. The MCP endpoint then needs no token either, and sees every inbox:
+
+```yaml
+# compose.yaml
+services:
+  pigeonbox:
+    image: ghcr.io/bricejulia/pigeonbox:latest
+    environment:
+      PIGEONBOX_AUTH: none
+    ports:
+      - "127.0.0.1:8025:8025" # UI, API and /mcp
+      - "127.0.0.1:1025:1025" # SMTP for your apps
+```
+
+```sh
+claude mcp add --transport http pigeonbox http://localhost:8025/mcp
+```
+
+or, in a JSON config, the same entry as above without `headers`.
+
+With `auth=none`, anyone who can reach the port reads all mail: keep the ports bound to `127.0.0.1` as above.
+
 ## Tools
 
 | Tool | What it does |
