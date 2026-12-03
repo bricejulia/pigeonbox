@@ -292,6 +292,26 @@ func TestWaitForMessage(t *testing.T) {
 	})
 }
 
+// TestDevModeNeedsNoToken: with auth=none (local stacks) the endpoint works
+// without a token and sees every inbox.
+func TestDevModeNeedsNoToken(t *testing.T) {
+	e := newEnv(t)
+	d := e.d
+	d.Auth = &auth.Authenticator{Mode: auth.ModeNone}
+	srv := httptest.NewServer(Handler(d))
+	t.Cleanup(srv.Close)
+	c := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, nil)
+	cs, err := c.Connect(t.Context(), &sdk.StreamableClientTransport{Endpoint: srv.URL}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cs.Close() })
+	var out listInboxesOutput
+	if msg := call(t, cs, "list_inboxes", nil, &out); msg != "" || len(out.Inboxes) != 2 {
+		t.Fatalf("%q %+v", msg, out)
+	}
+}
+
 func TestContextCancelStopsWait(t *testing.T) {
 	e := newEnv(t)
 	tl := &tools{
