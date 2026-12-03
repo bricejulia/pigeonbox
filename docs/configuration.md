@@ -23,6 +23,7 @@ Every setting is a `PIGEONBOX_*` environment variable with a matching flag of `p
 | `PIGEONBOX_SMTP_TLS_CERT` / `_KEY` | `--smtp-tls-cert` / `--smtp-tls-key` | — | PEM certificate and key files: SMTP offers STARTTLS |
 | `PIGEONBOX_SMTP_TLS_SELF_SIGNED` | `--smtp-tls-self-signed` | `false` | Offer STARTTLS with a self-signed certificate generated at start (fingerprint logged) |
 | `PIGEONBOX_SMTP_REQUIRE_TLS` | `--smtp-require-tls` | `false` | Refuse AUTH before STARTTLS (needs a certificate or self-signed) |
+| `PIGEONBOX_MCP` | `--mcp` | `true` | Serve the [MCP endpoint](mcp.md) for AI agents at `/mcp` (API tokens only) |
 | `PIGEONBOX_RETENTION_INTERVAL` | `--retention-interval` | `5m` | How often expired and excess messages are deleted (minimum `10s`). Also runs at start |
 | `PIGEONBOX_LOG_LEVEL` | `--log-level` | `info` | `debug`, `info`, `warn`, `error` |
 | `PIGEONBOX_LOG_FORMAT` | `--log-format` | `auto` | `json`, `text`, or `auto` (JSON unless the output is a terminal) |
@@ -49,5 +50,6 @@ pigeonbox version
 | `/` | web UI |
 | `/api/v1/…` | REST API, documented at `/api/docs` (OpenAPI at `/api/openapi.json`) |
 | `/api/v1/events` | live updates (Server-Sent Events) |
+| `/mcp` | [MCP](mcp.md) endpoint for AI agents (Streamable HTTP, API token required) |
 | `/healthz`, `/readyz` | liveness, readiness (database reachable) |
 | `/metrics` | Prometheus ([metrics](metrics.md)); keep it internal |
